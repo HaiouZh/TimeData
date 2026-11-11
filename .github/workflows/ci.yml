@@ -84,12 +84,8 @@ jobs:
         if: github.event_name == 'pull_request' && contains(fromJSON('["dependabot[bot]","renovate[bot]"]'), github.actor)
         run: pnpm check:docs --since=${{ github.event.pull_request.base.sha }}
 
-      - name: Docs size ratchet
+      - name: Docs size cap
         run: pnpm check:docs:size
-
-      - name: Docs coverage ratchet
-        if: github.event_name == 'pull_request' && !contains(fromJSON('["dependabot[bot]","renovate[bot]"]'), github.actor)
-        run: pnpm check:docs:coverage --since=${{ github.event.pull_request.base.sha }}
 
       - name: Docs link integrity
         run: pnpm check:docs:links

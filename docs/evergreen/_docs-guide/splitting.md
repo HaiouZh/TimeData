@@ -24,7 +24,6 @@ last-reviewed: 2026-08-21
 3. 在子文档顶部回链当前母文档，并由母文档的「子文档索引」登记。
 4. 重写链接与内部引用，再全仓扫入向引用；范围不只 `docs/`、`AGENTS.md`、`README.md`，脚本、测试、fixture、baseline 里编码的旧路径 / 锚点也要扫。
 5. 对新子文档逐段重跑母文档 §0.5 / §0.5b：外提不是继承母文 `contracts` 了事，新落点里的清单、字段、数值、枚举或跨源不变量要重新决定挂 `contracts`、改源指针还是删除副本。
-6. 运行 `node scripts/check-evergreen-docs.mjs --write-size-baseline` 重写 size baseline：新增子文档必须落基线；横切还要更新母文档迁走后的 covers 数，纵切母文档 covers 数不变。
 
 architecture 只在升格到根主题层时登记，不下探子文档；升格另按 §1.3 办理。
 
@@ -104,20 +103,15 @@ last-reviewed: YYYY-MM-DD
 3. 把母文档的子文档索引改成承上启下的邻居链接。
 4. 重写所有相对链接；例如从 `<母>/<子>.md` 升到根主题层时，`../x.md` 变 `x.md`、`../../adr/x.md` 变 `../adr/x.md`。更深层必须按实际深度重算。
 5. 全仓扫描入向引用，按 §1 的四类分别处置；脚本、测试、fixture、baseline 中的旧路径 / 旧锚点也必须纳入。
-6. 重写 size baseline，并核对输出的抬高、新增、移除与收窄清单。
 
 母文档的 `covers` 不动，因为升格前那片 `covers` 已在子文档身上并随文件走；升格改变导航层级和入口关系，不借机扩大或收缩母主题管辖。
 
-## 2. 体量闸：字符走绝对上限，covers 走棘轮
+## 2. 体量闸：字符走绝对上限
 
-`pnpm check:docs:size` 先守 frontmatter 形状，再守体量与管辖；字符数不做棘轮，正文增长只在单文档真的膨胀到上限时才拦。
+`pnpm check:docs:size` 先守 frontmatter 形状，再守体量；字符数不做棘轮，正文增长只在单文档真的膨胀到上限时才拦。
 
 - **frontmatter 形状是硬闸**：evergreen 只接受 `type`、`title`、`last-reviewed` 三个必填标量，以及 `covers`、`contracts` 两个可选列表；未知键、缺必填键、列表写成标量都会失败。ADR 不参与这条形状校验。
-- **机检闸存在是 no-gate**：evergreen 不能 `covers` 与 `contracts` 双空。横切文档至少有 `covers`；纯代码入口地图列精确 `covers`；零 covers 的纵切文档必须有 `contracts`。coverage 豁免只给测试基建、mock/fixture、纯转发 shim 或无隐藏契约的通用 helper，不能当成“暂不归属”的安置方式。
+- **机检闸存在是 no-gate**：evergreen 不能 `covers` 与 `contracts` 双空。横切文档至少有 `covers`；纯代码入口地图列精确 `covers`；零 covers 的纵切文档必须有 `contracts`。
 - **字符数是绝对上限，不是基线棘轮**：超过 hard cap（约 25000 字符）才报错，含义是「这篇太长了，该拆」。合法动作仍只有四个：删过时 / 越界内容（先按母文档 §0.4 补落点再 trim）、横切、纵切、升格；压缩措辞、删例子、把句子改短不是合法动作，四条都走不通就停下询问。超过 soft cap（约 15000 字符）只软提示，提示在超过 15000、20000、23000 字符时依次升级，边界是严格大于。
-- **`covers` 数是棘轮**：`scripts/evergreen-size-baseline.json` 只记每篇文档的 `covers` 数与存在性。数目比基线大即报错，防止悄悄扩大管辖；字符数不记入基线。
-- 基线必须覆盖当前全部 evergreen 文档；新增、删除或重命名 evergreen 文档而未更新基线都会失败。
 - ADR 是决策记录，只追加，不参与体量闸。
 - **`AGENTS.md` 走独立的入口体量闸**：它不属 evergreen 集合、无 frontmatter / covers 语义，`check:docs:size` 只按绝对上限（9000 字符）守它。超闸不走本文的拆分四条——入口不拆子文档，出路是把机制沉到 evergreen 对应主题、操作细则沉到 skill，入口留一句规则 + 指针（处置见母文档 §0.4 与 [checks](checks.md)）。
-
-真实职责扩展而要扩大 `covers` 时，运行 `node scripts/check-evergreen-docs.mjs --write-size-baseline` 并在提交信息说明原因。这个命令整体重写 filePath 到 covers 的完整映射，会把工作树中全部 covers 变化一起收编；因此写完必须看输出的 ⚠️ 清单，只保留本次应有的抬高、新增、移除和收窄。其他改动说明重写得过早，应先提交或还原无关变更。字符增长不需要重写基线。

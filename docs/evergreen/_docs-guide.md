@@ -111,7 +111,7 @@ last-reviewed: 2026-08-21
 
 `last-reviewed` 声明的是「有人逐段核对过代码」，不是「有人动过这个文件」。
 
-- **复查 = 逐段问「这句现在还真吗」，并打开 `contracts` 列的文件核对**。只删注释、只改措辞、只调格式**不算**复查，别顺手 bump `last-reviewed`——bump 了就等于对下一个人撒谎，让 `check:docs:stale` 失去意义。
+- **复查 = 逐段问「这句现在还真吗」，并打开 `contracts` 列的文件核对**。只删注释、只改措辞、只调格式**不算**复查，别顺手 bump `last-reviewed`——bump 了就等于对下一个人撒谎，让这个日期失去意义。
 - 某段**说不清它对应哪段代码**时，它要么已过时、要么本就不该写：删掉，或补 `covers` 让它有主。别留着当装饰。
 - 发现新事实与既有段落冲突：**改写原句**，不在文末追加一段。「另外 / 此外 / 补充说明」通常是叠加痕迹——两句话打架时读者只会更糊，而先腐烂的那句往往是旧的那句。
 
@@ -164,18 +164,16 @@ frontmatter 里两个字段分工不同，别混用：
 
 | 字段 | 含义 | 触发 strict？ | 谁消费 |
 |---|---|---|---|
-| `covers` | **纯归属声明**：这片 glob 下的代码归本文档讲 | **否** | coverage（新代码必有主人）、warn（软提示可能受影响的文档）、size（covers 数走棘轮） |
+| `covers` | **纯归属声明**：这片 glob 下的代码归本文档讲 | **否** | warn（软提示可能受影响的文档） |
 | `contracts` | 「**改这个文件、不改文档，文档一定错**」的契约级集合（schema / 登记簿 / API 面 / token 定义） | **是** | strict（改契约文件却没同步文档就报红） |
 
-为什么要拆：`covers` 为了 coverage 铺得很宽（常含整目录 `**`），若拿它触发 strict，改域里任何一个 helper、改个措辞都逼你动文档——假阳性。`contracts` 把「碰它文档必错」的那一小撮单独拎出来，strict 只认它，从「碰这个域就逼改文档」收窄成「碰真正的契约点才逼改文档」。
+为什么要拆：`covers` 铺得很宽（常含整目录 `**`），若拿它触发 strict，改域里任何一个 helper、改个措辞都逼你动文档——假阳性。`contracts` 把「碰它文档必错」的那一小撮单独拎出来，strict 只认它，从「碰这个域就逼改文档」收窄成「碰真正的契约点才逼改文档」。
 
 判据一句话：**「改这个文件而不改文档，文档一定错」才进 `contracts`**。典型进 `contracts` 的：`*Schemas.ts`、`syncDomains.ts` / `sync/domains.ts`（域登记簿）、`db/schema.ts`、`types.ts` 里被文档钉死字段的类型、API 路由契约、`index.css` token、控件目录 `ui/**`。纯实现文件、内部 helper 只进 `covers` 不进 `contracts`。
 
 **`contracts` 与 `covers` 各自独立，不构成子集关系，绝不加子集校验。** `covers` 声明「这片代码归本文档讲」，`contracts` 声明「改这个文件本文档一定错」。多数文档的 `contracts` 确实取自它的 `covers`，但那是常见情形不是约束；加子集校验会把纵切与升格焊死。
 
 每份 evergreen 的 `covers` / `contracts` 至少有一个非空，这是 no-gate：纵切且没有代码时用 `contracts`，纯代码入口地图用精确 `covers`。一份文档可以没有 `contracts`（如 development、stats-insights）——说明它没有「改某文件必错」的硬契约点，strict 对它天然是 no-op，这是诚实状态，不是漏配。共享契约文件（`syncDomains.ts`、`entitySchemas.ts` 等）可同时进多份文档的 `contracts`，等价于「改它 → 复查所有把它当契约的文档」，有意为之。
-
-coverage 豁免不是第三种归属。只有打开文件确认它没有 grep 不出来的契约、状态机、不变量或跨模块联动时，才能走测试基建 / mock / fixture / 精确路径 helper 豁免；否则必须由某份 evergreen 的 `covers` 明确认领。
 
 ## 2. 主题文档骨架
 
@@ -222,5 +220,5 @@ last-reviewed: YYYY-MM-DD
 
 ## 子文档索引
 
-- [拆分与体量](_docs-guide/splitting.md)：何时沿功能子域或读者路径外提、何时升格，以及 hard cap 与 covers 基线。
-- [检查与闭环](_docs-guide/checks.md)：strict、coverage、size、links、stale 的契约和本地 / CI 运行方式。
+- [拆分与体量](_docs-guide/splitting.md)：何时沿功能子域或读者路径外提、何时升格，以及 hard cap。
+- [检查与闭环](_docs-guide/checks.md)：strict、size、links 的契约和本地 / CI 运行方式。

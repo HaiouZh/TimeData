@@ -67,8 +67,8 @@
 
 - 运行时：Node 22+；包管理器：pnpm。
 - **全部命令清单、聚焦验证 vs `pnpm gate` 的两档分工、`--since` 假通过陷阱、窄测方法**见 [`development/commands-and-testing`](docs/evergreen/development/commands-and-testing.md)；本地起服务的机制与坑（鉴权 fail-closed、vite 只听 IPv6、确诊命令）见 [`development`](docs/evergreen/development.md) §启动开发服务器。
-- **起本地服务一律带鉴权**：设 `AUTH_TOKEN`，不用 `ALLOW_UNAUTHENTICATED_DEV=1` 旁路——旁路下跑出来的「能用」不构成证据。应用不自动读 `.env`：agent 起服务前先读根目录 `.env`（已 gitignore）把变量显式注入命令，没有 `.env` 再用临时变量。
-- **起 client 给人试一律带 `--host 127.0.0.1`**（vite 默认只听 IPv6，`localhost` 多半打不开，别只看它打印的 URL 就报「起好了」）；要暴露局域网先问过人再开。
+- **起本地服务一律带鉴权**：设 `AUTH_TOKEN`，不用 `ALLOW_UNAUTHENTICATED_DEV=1` 旁路——旁路下跑出来的「能用」不构成证据。起服务前先读根目录 `.env` 把变量显式注入命令，没有再用临时变量。
+- **起 client 给人试一律带 `--host 127.0.0.1`**，别只看它打印的 URL 就报「起好了」；要暴露局域网先问过人再开。
 - dev / 调试输出要重定向就写进 `.local/`（已 gitignore）。
 - **收工 / 合并前一律 `pnpm gate`**（全量门禁唯一入口，本机互斥自动排队）；日常提交走聚焦验证即可。docs 检查自测一律带 `--since=main`（无参 = `HEAD` 必假通过）；`pnpm check:roadmap` 每次收工 / 合并前跑（docs_local 不入 Git，本地是唯一执行点）。
 - **验证命令不接管道取结论**：退出码会被管道末端命令吃掉、失败变 exit 0。直跑读退出码，细节见 [`commands-and-testing`](docs/evergreen/development/commands-and-testing.md)。
@@ -111,7 +111,7 @@
 
 - AI 过程文档按角色进 `docs_local/`：活工作件进 `specs/`（含 metaspec）与 `plans/`，分析类进 `notes/`，常青理解进 `green/`，收工搬 `archive/`。**三分法**：要 brainstorm 的立 `ROADMAP.md` 主题；拿起来就能改的小事进 `backlog.md`；暂不做的进 `ideas.md`。归档、孤儿索引、体量线等日常操作细则见 `live-roadmap` skill。
 - **多 worktree 并发**：「谁在飞哪条线」唯一真相 = ROADMAP 阶段行的 `[进行中@分支]` 标记；ROADMAP 只在**领取**与**收工**两个时刻被写、飞行中只读，进度写自己 plan 尾部「落地记录」；对 ROADMAP 禁整文件 Write、只准锚定 Edit 自己的行。
-- 长期文档 frontmatter：`covers`（归属，管 coverage）与 `contracts`（触发 strict 的契约点），分工见 [`_docs-guide`](docs/evergreen/_docs-guide.md) §1.3；哪份文档管哪块代码查 [`architecture`](docs/evergreen/architecture.md) §6 登记簿。改代码后回看命中段落，命中即改并更新 `last-reviewed`；复查别只信脚本，结合语义判断是否真过时。
+- 长期文档 frontmatter：`covers`（归属，只作软提示）与 `contracts`（触发 strict 的契约点），分工见 [`_docs-guide`](docs/evergreen/_docs-guide.md) §1.3；哪份文档管哪块代码查 [`architecture`](docs/evergreen/architecture.md) §6 登记簿。改代码后回看命中段落，命中即改并更新 `last-reviewed`；复查别只信脚本，结合语义判断是否真过时。
 - **本文件只装「怎么操作这个仓库」+「对 agent 动作的授权边界」；evergreen 只写「现在是什么样」**（机制 / 契约 / 不变量）；论证归 ADR，流水归提交信息，在办归 `docs_local`。内容写错层**别就地删**：先确认目标层已清楚承载（没有先补），再 trim 成「一句规则 + 指针」。判据与处置流程见 [`_docs-guide`](docs/evergreen/_docs-guide.md) §0。
 - evergreen 该写什么、怎么组织、新增放哪见 [`_docs-guide`](docs/evergreen/_docs-guide.md)；撞 hard cap 时按 `check:docs:size` 报错给的四条合法动作处置（压缩措辞不在其中），别让门禁绿变成目标。
 
@@ -125,7 +125,7 @@
 - 不主动推送至远端，除非用户明确要求；为测代码而 push 时只推要测的，别夹带纯规划 / 草稿文档。
 - 默认 `main`，保持线性 history（不用 merge commit）；推送前在最新 `origin/main` 上变基，变基后重跑验收命令。
 - **「通用槽 / 槽位 / 固定槽位 / 槽位实施」均表示 worktree**：用户这么说时，先进 `.worktrees/slot-*` 开 / 切任务分支再实施，不得在主仓 `main` 工作区直接改代码；若 cwd 在主仓根目录，先停下切到空闲槽位。
-- **开 worktree 一律复用固定槽位**（`git switch -C <分支> main` + 增量 install），不用 `git worktree add` 新建 per-branch 目录；**别用 `superpowers:using-git-worktrees` skill**（与槽位约定冲突）。**挑空闲槽位看 detached HEAD**（带任务名分支 = 有人在用；收工一律 detach）。node_modules 隔离、清理三连、harness 托管目录等机制与坑见 [`development`](docs/evergreen/development.md) §Worktree 工作流。
+- **开 worktree 一律复用固定槽位**，不用 `git worktree add` 新建 per-branch 目录；**别用 `superpowers:using-git-worktrees` skill**（与槽位约定冲突）。**挑空闲槽位看 detached HEAD，收工一律 detach**。切分支命令、node_modules 隔离、清理三连、harness 托管目录等机制与坑见 [`development`](docs/evergreen/development.md) §Worktree 工作流。
 - **worktree 合 main**：在 main 仓库 `git cherry-pick <base>..<branch>`（base = worktree 基底 commit），不用 merge / `--no-ff`。
 
 ------

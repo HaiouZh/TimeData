@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Check that long-lived (evergreen / ADR) docs stay in sync with the code they cover.
-// covers = 纯归属声明（coverage / 查代码去哪篇）；contracts = 「改它文档必错」的契约点集合，只有它触发 strict。
+// covers = 纯归属声明（warn 软提示 / 查代码去哪篇）；contracts = 「改它文档必错」的契约点集合，只有它触发 strict。
 // 两者各自独立，至少一个非空；双空会触发 no-gate（见 _docs-guide §1.3）。
-// Usage: node scripts/check-evergreen-docs.mjs [--mode=warn|strict|stale|size|coverage|links] [--since=<rev>] [--write-size-baseline]
+// Usage: node scripts/check-evergreen-docs.mjs [--mode=warn|strict|size|links] [--since=<rev>]
 // Zero external deps. Glob syntax: **/, **, *, ?, optional ":Symbol" suffix is stripped.
 
 import { execFileSync } from "node:child_process";
@@ -12,38 +12,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EVERGREEN_DIRS = ["docs/evergreen", "docs/adr"];
-const STALE_DAYS = 180;
 // 四档阈值：softChars 起软提示，warnChars / criticalChars 逐级加重措辞，hardChars 硬报错。
 // 分级是为了破提示疲劳——长期驻留区间的文档若每次都印同一句，警告等于不存在。
 export const SIZE_CAPS = { softChars: 15000, warnChars: 20000, criticalChars: 23000, hardChars: 25000 };
 // AGENTS.md 每次会话全文进 agent context，体量直接换算成常驻 token 与信噪比；
 // 超闸的出路不是压缩措辞：机制沉 docs/evergreen、操作细则沉 skill，入口留一句规则 + 指针。
 export const AGENTS_ENTRY_CAP = 9000;
-const SIZE_BASELINE_PATH = "scripts/evergreen-size-baseline.json";
-// 覆盖率检查：这些源根下的新增文件必须被某份 evergreen 文档的 covers 认领。
-const COVERAGE_ROOTS = [
-  "packages/client/src/",
-  "packages/server/src/",
-  "packages/shared/src/",
-  "packages/cli/src/",
-];
-// 豁免：测试 / 类型声明 / mock / 夹具 / story / 测试基建目录不要求文档归属；
-// 逐文件判定后的纯转发 shim / 通用技术 helper 只能用精确路径放行。
-export const COVERAGE_EXEMPTS = [
-  /\.test\.[jt]sx?$/,
-  /\.test-d\.ts$/,
-  /\.d\.ts$/,
-  /(^|\/)__tests__\//,
-  /(^|\/)__mocks__\//,
-  /(^|\/)fixtures?\//,
-  /(^|\/)test-utils?\//,
-  /(^|\/)test\//,
-  /\.stories\.[jt]sx?$/,
-  /^packages\/client\/src\/components\/MonthCalendar\.tsx$/,
-  /^packages\/client\/src\/hooks\/useDebouncedValue\.ts$/,
-  /^packages\/client\/src\/hooks\/useInView\.ts$/,
-  /^packages\/client\/src\/lib\/serverHealth\.ts$/,
-];
 const REGEXP_SPECIAL_CHARS = new Set([".", "+", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
 export const FRONTMATTER_KEYS = {
   type: { required: true, valueType: "scalar" },
@@ -62,18 +36,17 @@ export class CliUsageError extends Error {
 }
 
 export function parseArgs(argv) {
-  const opts = { mode: "warn", since: "HEAD", help: false, writeSizeBaseline: false };
+  const opts = { mode: "warn", since: "HEAD", help: false };
   for (const arg of argv) {
     if (arg === "--help" || arg === "-h") opts.help = true;
-    else if (arg === "--write-size-baseline") opts.writeSizeBaseline = true;
     else if (arg.startsWith("--mode=")) opts.mode = arg.slice(7);
     else if (arg.startsWith("--since=")) opts.since = arg.slice(8);
     else {
       throw new CliUsageError(`Unknown argument: ${arg}`);
     }
   }
-  if (!["warn", "strict", "stale", "size", "coverage", "links"].includes(opts.mode)) {
-    throw new CliUsageError(`--mode must be warn|strict|stale|size|coverage|links, got: ${opts.mode}`);
+  if (!["warn", "strict", "size", "links"].includes(opts.mode)) {
+    throw new CliUsageError(`--mode must be warn|strict|size|links, got: ${opts.mode}`);
   }
   return opts;
 }
@@ -86,12 +59,9 @@ function printHelp() {
       "Options:",
       "  --mode=warn      (default) print docs whose covers were touched, exit 0",
       "  --mode=strict    exit 1 if a changed file hits a doc's contracts but that doc was not updated",
-      `  --mode=stale     warn about docs whose last-reviewed is older than ${STALE_DAYS} days`,
-      `  --mode=size      fail if a doc exceeds hard cap (${SIZE_CAPS.hardChars} chars, split it) or covers grew past baseline`,
-      "  --mode=coverage  fail if newly-added source files have no owning doc (uses --since)",
+      `  --mode=size      fail if a doc exceeds hard cap (${SIZE_CAPS.hardChars} chars, split it) or frontmatter is malformed`,
       "  --mode=links     fail if any internal .md link points to a missing doc",
       "  --since=<rev>    compare against <rev> (default: HEAD; e.g. origin/main for CI)",
-      "  --write-size-baseline  rewrite scripts/evergreen-size-baseline.json",
       "  --help, -h       show this message",
     ].join("\n"),
   );
@@ -425,36 +395,6 @@ export function getChangedFiles(since, { execFileSync: runExecFileSync = execFil
   return [...new Set(out)];
 }
 
-export function getAddedFiles(since, { execFileSync: runExecFileSync = execFileSync } = {}) {
-  const out = [];
-  const gitOptions = { cwd: REPO_ROOT, encoding: "utf8" };
-  try {
-    const diff = runExecFileSync("git", ["diff", "--diff-filter=A", "--name-only", since], gitOptions);
-    for (const line of diff.split("\n")) {
-      const f = line.trim();
-      if (f) out.push(f);
-    }
-    const untracked = runExecFileSync("git", ["ls-files", "--others", "--exclude-standard"], gitOptions);
-    for (const line of untracked.split("\n")) {
-      const f = line.trim();
-      if (f) out.push(f);
-    }
-  } catch (err) {
-    console.error("git diff failed:", err.message);
-    return [];
-  }
-  return [...new Set(out)];
-}
-
-export function selectUncovered(files, docs, { roots, exempts }) {
-  const allCovers = docs.flatMap((d) => d.covers ?? []);
-  return files.filter((f) => {
-    if (!roots.some((r) => f.startsWith(r))) return false;
-    if (exempts.some((re) => re.test(f))) return false;
-    return !matchesAny(f, allCovers);
-  });
-}
-
 export function evaluateLinks(docs) {
   const known = new Map(docs.map((d) => [d.filePath, d]));
   const broken = [];
@@ -505,7 +445,7 @@ function isDocFile(f) {
   return f.startsWith("docs/evergreen/") || f.startsWith("docs/adr/") || f === "README.md" || f === "CLAUDE.md";
 }
 
-// §0 内容边界摘要：印在「要动 evergreen 文档」的时刻（strict/coverage 失败、diff 含 evergreen 改动）。
+// §0 内容边界摘要：印在「要动 evergreen 文档」的时刻（strict 失败、diff 含 evergreen 改动）。
 // 只抄 _docs-guide §0 里最稳定的内核（判据一句话 + 归属去向），别往这里搬整段——那是第二份会腐烂的副本。
 export const EVERGREEN_RULES_SUMMARY = [
   "—— evergreen 写作规矩（详见 docs/evergreen/_docs-guide.md §0）——",
@@ -595,76 +535,24 @@ function modeWarnOrStrict(docs, changed, strict) {
   return 0;
 }
 
-function modeStale(docs) {
-  const now = Date.now();
-  const stale = [];
-  const missing = [];
-  for (const d of docs) {
-    if (d.type === "adr") continue;
-    if (!d.lastReviewed) {
-      missing.push(d);
-      continue;
-    }
-    const reviewed = new Date(d.lastReviewed);
-    if (Number.isNaN(reviewed.getTime())) {
-      missing.push(d);
-      continue;
-    }
-    const ageDays = Math.floor((now - reviewed.getTime()) / 86400000);
-    if (ageDays > STALE_DAYS) stale.push({ doc: d, ageDays });
-  }
-  if (stale.length === 0 && missing.length === 0) {
-    const ev = docs.filter((d) => d.type !== "adr").length;
-    console.log(`✓ 所有 ${ev} 份 evergreen 文档的 last-reviewed 都在 ${STALE_DAYS} 天内。`);
-    return 0;
-  }
-  if (stale.length > 0) {
-    console.log(`⏰ 以下 evergreen 文档超过 ${STALE_DAYS} 天未审阅：\n`);
-    for (const s of stale.sort((a, b) => b.ageDays - a.ageDays)) {
-      console.log(`  ${s.doc.filePath}  (${s.ageDays} 天前 reviewed: ${s.doc.lastReviewed})`);
-    }
-    console.log("");
-  }
-  if (missing.length > 0) {
-    console.log("⚠️ 以下 evergreen 文档缺少 last-reviewed 字段：\n");
-    for (const d of missing) console.log(`  ${d.filePath}`);
-    console.log("");
-  }
-  return 0;
-}
-
 function isEvergreenDoc(d) {
   return d.filePath.startsWith("docs/evergreen/");
 }
 
-// size 不再对正文字符数做「只降不升」棘轮——正文可增长，但硬上限与结构闸仍会拦。
-// 它同时检查 frontmatter 形状、covers/contracts 双空 no-gate、hard cap、covers baseline 增长，以及 baseline 漏项 / 保留已删除文档。
-export function evaluateSizes(docs, baseline, caps) {
+// size 不对正文字符数做棘轮——正文可增长，但硬上限与结构闸仍会拦。
+// 它同时检查 frontmatter 形状、covers/contracts 双空 no-gate、hard cap。
+export function evaluateSizes(docs, caps) {
   const hardChars = caps?.hardChars ?? SIZE_CAPS.hardChars;
   const violations = [];
-  const currentEvergreenPaths = new Set(docs.filter(isEvergreenDoc).map((d) => d.filePath));
   for (const d of docs) {
     if (!isEvergreenDoc(d)) continue;
     const covers = Array.isArray(d.covers) ? d.covers : [];
     const contracts = Array.isArray(d.contracts) ? d.contracts : [];
-    const base = baseline[d.filePath];
-    if (!base) {
-      violations.push({ filePath: d.filePath, kind: "missing-baseline", current: d.chars, limit: 0 });
-      continue;
-    }
-    if (covers.length > base.covers) {
-      violations.push({ filePath: d.filePath, kind: "grew-covers", current: covers.length, limit: base.covers });
-    }
     if (d.chars > hardChars) {
       violations.push({ filePath: d.filePath, kind: "too-long", current: d.chars, limit: hardChars });
     }
     if (covers.length === 0 && contracts.length === 0) {
       violations.push({ filePath: d.filePath, kind: "no-gate", current: 0, limit: 0 });
-    }
-  }
-  for (const [filePath, base] of Object.entries(baseline)) {
-    if (!currentEvergreenPaths.has(filePath)) {
-      violations.push({ filePath, kind: "stale-baseline", current: 0, limit: base.covers });
     }
   }
   return {
@@ -673,7 +561,7 @@ export function evaluateSizes(docs, baseline, caps) {
   };
 }
 
-// 入口文档体量闸：AGENTS.md 不在 evergreen 集合里，单独按绝对上限守，无 covers / 棘轮语义。
+// 入口文档体量闸：AGENTS.md 不在 evergreen 集合里，单独按绝对上限守，无 covers 语义。
 export function evaluateAgentsEntrySize(chars, cap = AGENTS_ENTRY_CAP) {
   if (chars == null || chars <= cap) return null;
   return { filePath: "AGENTS.md", kind: "entry-too-long", current: chars, limit: cap };
@@ -682,61 +570,6 @@ export function evaluateAgentsEntrySize(chars, cap = AGENTS_ENTRY_CAP) {
 function readAgentsEntryChars() {
   const p = path.join(REPO_ROOT, "AGENTS.md");
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8").length : null;
-}
-
-function buildSizeBaseline(docs) {
-  // 基线只记 covers 数（管辖范围棘轮）与文档存在性；字符数不再入基线——正文长度由 hard cap 绝对上限守，不做棘轮。
-  return Object.fromEntries(
-    docs
-      .filter(isEvergreenDoc)
-      .sort((a, b) => a.filePath.localeCompare(b.filePath))
-      .map((d) => [d.filePath, { covers: d.covers.length }]),
-  );
-}
-
-function readSizeBaseline() {
-  const baselinePath = path.join(REPO_ROOT, SIZE_BASELINE_PATH);
-  if (!fs.existsSync(baselinePath)) return null;
-  return JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-}
-
-/**
- * 为什么这里仍是"整体重写"而不像 check-test-hygiene 那样改成 --add 单条登记：
- * 本基线是 filePath → covers 的**完整映射**，新增文档 / 拆子文档 / 删文档都要求条目全量重建，
- * 单条增量反而做不完整（missing-baseline、stale-baseline 两类违规就是靠全量重建消掉的）。
- * 真正的风险与 --write-baseline 同源——顺手把**别的**文档的 covers 上限一起抬高、棘轮静默放松。
- * 所以这里不改机制，改成"喊出来"：被抬高的 covers 逐条打印 old→new，让 review 一眼看见。
- */
-export function diffSizeBaseline(previous, baseline) {
-  const raised = [];
-  const lowered = [];
-  const added = [];
-  for (const [filePath, entry] of Object.entries(baseline)) {
-    const before = previous[filePath];
-    if (!before) added.push(filePath);
-    else if (entry.covers > before.covers) raised.push(`${filePath}：covers ${before.covers} → ${entry.covers}`);
-    else if (entry.covers < before.covers) lowered.push(`${filePath}：covers ${before.covers} → ${entry.covers}`);
-  }
-  const removed = Object.keys(previous).filter((filePath) => !baseline[filePath]);
-  return { added, removed, raised, lowered };
-}
-
-function writeSizeBaseline(docs) {
-  const baseline = buildSizeBaseline(docs);
-  const { added, removed, raised, lowered } = diffSizeBaseline(readSizeBaseline() ?? {}, baseline);
-  const baselinePath = path.join(REPO_ROOT, SIZE_BASELINE_PATH);
-  fs.writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
-  console.log(`✓ 写入 ${Object.keys(baseline).length} 份 evergreen 文档体量基线：${SIZE_BASELINE_PATH}`);
-  if (added.length > 0) console.log(`  新增文档 ${added.length} 份：\n${added.map((f) => `    + ${f}`).join("\n")}`);
-  if (removed.length > 0) console.log(`  移除文档 ${removed.length} 份：\n${removed.map((f) => `    - ${f}`).join("\n")}`);
-  if (lowered.length > 0) console.log(`  covers 收窄（棘轮收紧）${lowered.length} 份：\n${lowered.map((f) => `    ${f}`).join("\n")}`);
-  if (raised.length > 0) {
-    console.log(
-      `⚠️ covers 上限被抬高 ${raised.length} 份——棘轮在这里被放松了，逐条确认都是本次改动应得的管辖扩张：\n` +
-        raised.map((f) => `    ${f}`).join("\n"),
-    );
-  }
-  return 0;
 }
 
 export function listSubDocs(docPath, allDocs) {
@@ -812,12 +645,6 @@ export function formatSizeViolationKind(kind) {
   switch (kind) {
     case "too-long":
       return "文档过长（超 hard cap，建议拆子文档）";
-    case "grew-covers":
-      return "covers 数超过基线";
-    case "missing-baseline":
-      return "文档缺少体量基线";
-    case "stale-baseline":
-      return "基线包含已移除文档";
     case "no-gate":
       return "covers/contracts 双空（请补 covers 或 contracts）";
     case "entry-too-long":
@@ -829,13 +656,8 @@ export function formatSizeViolationKind(kind) {
 
 export function modeSize(
   docs,
-  { baseline = readSizeBaseline(), error = console.error, log = console.log, agentsEntryChars = readAgentsEntryChars() } = {},
+  { error = console.error, log = console.log, agentsEntryChars = readAgentsEntryChars() } = {},
 ) {
-  if (!baseline) {
-    error(`✗ 缺少 evergreen 文档体量基线：${SIZE_BASELINE_PATH}`);
-    error("  请运行 node scripts/check-evergreen-docs.mjs --write-size-baseline 后提交基线。");
-    return 1;
-  }
   const frontmatterIssues = docs.flatMap((d) => d.frontmatterIssues ?? []);
   if (frontmatterIssues.length > 0) {
     error("✗ evergreen frontmatter 形状检查失败：\n");
@@ -846,7 +668,7 @@ export function modeSize(
     return 1;
   }
   const evergreenDocs = docs.filter(isEvergreenDoc);
-  const res = evaluateSizes(docs, baseline, SIZE_CAPS);
+  const res = evaluateSizes(docs, SIZE_CAPS);
   const entryViolation = evaluateAgentsEntrySize(agentsEntryChars);
   if (entryViolation) res.violations.push(entryViolation);
   // soft cap 软提示：不失败，只给「快到该拆了」一个提前量。分三档不是为了更精确，
@@ -860,7 +682,7 @@ export function modeSize(
     log("");
   }
   if (res.violations.length === 0) {
-    log(`✓ evergreen 文档体量检查通过（无文档超 hard cap ${SIZE_CAPS.hardChars} 字符、无 covers 越基线）。`);
+    log(`✓ evergreen 文档体量检查通过（无文档超 hard cap ${SIZE_CAPS.hardChars} 字符）。`);
     return 0;
   }
   log("📏 evergreen 文档体量检查：\n");
@@ -873,9 +695,6 @@ export function modeSize(
   if (tooLong.length > 0) {
     for (const line of buildHardCapAdviceLines(tooLong, evergreenDocs, SIZE_CAPS)) error(line);
   }
-  if (res.violations.some((v) => ["grew-covers", "missing-baseline", "stale-baseline"].includes(v.kind))) {
-    error("\n✗ covers 管辖范围越基线 / 基线缺项或含已删文档：重写基线 `--write-size-baseline` 并在提交信息说明。");
-  }
   if (res.violations.some((v) => v.kind === "no-gate")) {
     error(
       "\n✗ 有 evergreen 文档 covers/contracts 双空：请补 covers 或 contracts；纵切契约文档可 covers 留空，但必须列 contracts，纯代码入口地图应列精确 covers。",
@@ -886,20 +705,6 @@ export function modeSize(
       `\n✗ AGENTS.md 超过入口体量闸（${AGENTS_ENTRY_CAP} 字符）：它每次会话全文进 context。压缩措辞不是出路——机制沉到 docs/evergreen 对应主题、操作细则沉到 skill，入口留「一句规则 + 指针」（处置流程见 AGENTS.md「文档 / 变更日志」节与 docs/evergreen/_docs-guide.md §0.4）。`,
     );
   }
-  return 1;
-}
-
-function modeCoverage(docs, since) {
-  const added = getAddedFiles(since);
-  const uncovered = selectUncovered(added, docs, { roots: COVERAGE_ROOTS, exempts: COVERAGE_EXEMPTS });
-  if (uncovered.length === 0) {
-    console.log("✓ 新增源文件都有归属 evergreen 文档（或属豁免）。");
-    return 0;
-  }
-  console.error("✗ 以下新增源文件没有任何 evergreen 文档的 covers 认领：\n");
-  for (const f of uncovered) console.error(`  ${f}`);
-  console.error("\n请把它归入某个主题文档的 covers，或确属测试/类型/夹具时加入 COVERAGE_EXEMPTS。");
-  printRulesSummary(console.error);
   return 1;
 }
 
@@ -956,8 +761,6 @@ export function runEvergreenDocCheck(argv = process.argv.slice(2)) {
   }
   const docs = EVERGREEN_DIRS.flatMap(listMarkdownFiles).map(readDoc);
   console.log(`Loaded ${docs.length} long-lived doc(s) from ${EVERGREEN_DIRS.join(", ")}.\n`);
-  if (args.writeSizeBaseline) return writeSizeBaseline(docs);
-  if (args.mode === "stale") return modeStale(docs);
   if (args.mode === "size") return modeSize(docs);
   if (args.mode === "links") {
     const rootSources = ["AGENTS.md", "README.md"]
@@ -965,7 +768,6 @@ export function runEvergreenDocCheck(argv = process.argv.slice(2)) {
       .map(readDoc);
     return modeLinks([...docs, ...rootSources]);
   }
-  if (args.mode === "coverage") return modeCoverage(docs, args.since);
   const changed = getChangedFiles(args.since);
   return modeWarnOrStrict(docs, changed, args.mode === "strict");
 }

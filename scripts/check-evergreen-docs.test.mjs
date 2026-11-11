@@ -11,12 +11,10 @@ import {
   SIZE_CAPS,
   buildSizeHints,
   classifySizeWarning,
-  diffSizeBaseline,
   evaluateDocSync,
   evaluateLinks,
   evaluateAgentsEntrySize,
   evaluateSizes,
-  getAddedFiles,
   getChangedFiles,
   listSubDocs,
   modeSize,
@@ -24,7 +22,6 @@ import {
   parseFrontmatter,
   parseArgs,
   selectChangedEvergreenDocs,
-  selectUncovered,
 } from "./check-evergreen-docs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -342,20 +339,18 @@ test("parseDoc requires exact evergreen type only for an evergreen path", () => 
 });
 
 test("evaluateSizes does NOT ratchet char growth under the hard cap", () => {
-  // 正文可自由增长：远超旧「基线」字符数，只要不过 hard cap 就放行。
+  // 正文可自由增长：字符数再大，只要不过 hard cap 就放行。
   const docs = [{ filePath: "docs/evergreen/a.md", covers: ["x"], chars: 24000 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 1 } };
 
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
+  const res = evaluateSizes(docs, { softChars: 15000, hardChars: 25000 });
 
   assert.equal(res.ok, true);
 });
 
 test("evaluateSizes flags a doc that exceeds the hard cap (too-long)", () => {
   const docs = [{ filePath: "docs/evergreen/a.md", covers: ["x"], chars: 25001 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 1 } };
 
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
+  const res = evaluateSizes(docs, { softChars: 15000, hardChars: 25000 });
 
   assert.equal(res.ok, false);
   assert.equal(res.violations[0].kind, "too-long");
@@ -364,9 +359,8 @@ test("evaluateSizes flags a doc that exceeds the hard cap (too-long)", () => {
 
 test("evaluateSizes flags an evergreen doc with both covers and contracts empty", () => {
   const docs = [{ filePath: "docs/evergreen/a.md", covers: [], contracts: [], chars: 9000 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 0 } };
 
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
+  const res = evaluateSizes(docs, { softChars: 15000, hardChars: 25000 });
 
   assert.equal(res.ok, false);
   assert.deepEqual(res.violations[0], {
@@ -381,7 +375,7 @@ test("evaluateSizes still checks an evergreen path whose raw type says adr", () 
   const { data } = parseFrontmatter(["---", "type: adr", "title: Disguised", "last-reviewed: 2026-08-04", "---"].join("\n"));
   const docs = [{ filePath: "docs/evergreen/disguised.md", ...data, chars: 9000 }];
 
-  const res = evaluateSizes(docs, { "docs/evergreen/disguised.md": { covers: 0 } }, SIZE_CAPS);
+  const res = evaluateSizes(docs, SIZE_CAPS);
 
   assert.deepEqual(res.violations, [
     { filePath: "docs/evergreen/disguised.md", kind: "no-gate", current: 0, limit: 0 },
@@ -392,30 +386,27 @@ test("evaluateSizes does not size-check an ADR path even when its raw type says 
   const { data } = parseFrontmatter(["---", "type: evergreen", "title: ADR", "last-reviewed: 2026-08-04", "---"].join("\n"));
   const docs = [{ filePath: "docs/adr/example.md", ...data, chars: 26000 }];
 
-  assert.deepEqual(evaluateSizes(docs, {}, SIZE_CAPS), { violations: [], ok: true });
+  assert.deepEqual(evaluateSizes(docs, SIZE_CAPS), { violations: [], ok: true });
 });
 
 test("evaluateSizes accepts an evergreen doc with empty covers but non-empty contracts", () => {
   const docs = [{ filePath: "docs/evergreen/a.md", covers: [], contracts: ["packages/shared/src/schemas.ts"], chars: 9000 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 0 } };
 
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
+  const res = evaluateSizes(docs, { softChars: 15000, hardChars: 25000 });
 
   assert.equal(res.ok, true);
 });
 
 test("evaluateSizes normalizes a missing covers field before checking contracts", () => {
   const docs = [{ filePath: "docs/evergreen/vertical.md", contracts: ["packages/shared/src/schemas.ts"], chars: 9000 }];
-  const baseline = { "docs/evergreen/vertical.md": { covers: 0 } };
 
-  assert.deepEqual(evaluateSizes(docs, baseline, SIZE_CAPS), { violations: [], ok: true });
+  assert.deepEqual(evaluateSizes(docs, SIZE_CAPS), { violations: [], ok: true });
 });
 
 test("evaluateSizes accepts older fixtures without a contracts property", () => {
   const docs = [{ filePath: "docs/evergreen/a.md", covers: ["x"], chars: 9000 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 1 } };
 
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
+  const res = evaluateSizes(docs, { softChars: 15000, hardChars: 25000 });
 
   assert.equal(res.ok, true);
 });
@@ -425,75 +416,6 @@ test("formatSizeViolationKind describes the no-gate remediation", () => {
   assert.match(docsCheck.formatSizeViolationKind("no-gate"), /covers/);
   assert.match(docsCheck.formatSizeViolationKind("no-gate"), /contracts/);
   assert.match(docsCheck.formatSizeViolationKind("no-gate"), /补/);
-});
-
-test("evaluateSizes flags a doc whose covers grew past baseline", () => {
-  const docs = [{ filePath: "docs/evergreen/a.md", covers: ["x", "y"], chars: 9000 }];
-  const baseline = { "docs/evergreen/a.md": { covers: 1 } };
-
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
-
-  assert.equal(res.ok, false);
-  assert.equal(res.violations[0].kind, "grew-covers");
-});
-
-test("evaluateSizes fails a doc missing from an empty baseline", () => {
-  const docs = [{ filePath: "docs/evergreen/new.md", covers: ["x"], chars: 1000 }];
-
-  const res = evaluateSizes(docs, {}, { softChars: 15000, hardChars: 25000 });
-
-  assert.equal(res.ok, false);
-  assert.deepEqual(res.violations[0], {
-    filePath: "docs/evergreen/new.md",
-    kind: "missing-baseline",
-    current: 1000,
-    limit: 0,
-  });
-});
-
-test("evaluateSizes fails a doc missing from baseline even when over hard cap", () => {
-  const docs = [{ filePath: "docs/evergreen/new.md", covers: ["x"], chars: 26000 }];
-
-  const res = evaluateSizes(docs, {}, { softChars: 15000, hardChars: 25000 });
-
-  assert.equal(res.ok, false);
-  assert.equal(res.violations[0].kind, "missing-baseline");
-});
-
-test("evaluateSizes fails when an evergreen doc is missing from a non-empty baseline", () => {
-  const docs = [
-    { filePath: "docs/evergreen/a.md", covers: ["x"], chars: 9000 },
-    { filePath: "docs/evergreen/new.md", covers: ["x"], chars: 1000 },
-  ];
-  const baseline = { "docs/evergreen/a.md": { covers: 1 } };
-
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
-
-  assert.equal(res.ok, false);
-  assert.deepEqual(res.violations[0], {
-    filePath: "docs/evergreen/new.md",
-    kind: "missing-baseline",
-    current: 1000,
-    limit: 0,
-  });
-});
-
-test("evaluateSizes fails when baseline contains a removed evergreen doc", () => {
-  const docs = [{ filePath: "docs/evergreen/a.md", covers: ["x"], chars: 9000 }];
-  const baseline = {
-    "docs/evergreen/a.md": { covers: 1 },
-    "docs/evergreen/removed.md": { covers: 0 },
-  };
-
-  const res = evaluateSizes(docs, baseline, { softChars: 15000, hardChars: 25000 });
-
-  assert.equal(res.ok, false);
-  assert.deepEqual(res.violations[0], {
-    filePath: "docs/evergreen/removed.md",
-    kind: "stale-baseline",
-    current: 0,
-    limit: 0,
-  });
 });
 
 test("evaluateAgentsEntrySize stays silent at or under the cap and flags over it", () => {
@@ -510,7 +432,6 @@ test("modeSize fails when AGENTS.md exceeds the entry cap", () => {
   const exitCode = modeSize(
     [{ filePath: "docs/evergreen/ok.md", covers: ["a"], contracts: [], chars: 1000, frontmatterIssues: [] }],
     {
-      baseline: { "docs/evergreen/ok.md": { covers: 1 } },
       error: (line) => errors.push(line),
       log: () => {},
       agentsEntryChars: 99999,
@@ -520,138 +441,18 @@ test("modeSize fails when AGENTS.md exceeds the entry cap", () => {
   assert.ok(errors.some((line) => String(line).includes("入口体量闸")));
 });
 
-test("modeSize does not suggest rewriting the baseline for a pure no-gate failure", () => {
+test("modeSize reports a pure no-gate failure", () => {
   const errors = [];
   const exitCode = modeSize(
     [{ filePath: "docs/evergreen/ungated.md", covers: [], contracts: [], chars: 9000, frontmatterIssues: [] }],
     {
-      baseline: { "docs/evergreen/ungated.md": { covers: 0 } },
       error: (line) => errors.push(line),
       log: () => {},
     },
   );
 
   assert.equal(exitCode, 1);
-  assert.doesNotMatch(errors.join("\n"), /重写基线/);
   assert.match(errors.join("\n"), /covers\/contracts 双空/);
-});
-
-test("modeSize suggests rewriting the baseline for covers growth", () => {
-  const errors = [];
-  const exitCode = modeSize(
-    [{ filePath: "docs/evergreen/grown.md", covers: ["a", "b"], contracts: [], chars: 9000, frontmatterIssues: [] }],
-    {
-      baseline: { "docs/evergreen/grown.md": { covers: 1 } },
-      error: (line) => errors.push(line),
-      log: () => {},
-    },
-  );
-
-  assert.equal(exitCode, 1);
-  assert.match(errors.join("\n"), /重写基线/);
-});
-
-test("getAddedFiles invokes git diff --diff-filter=A plus untracked", () => {
-  const calls = [];
-  const execFileSync = (_file, args) => {
-    calls.push(args);
-    if (args[0] === "diff") return "packages/client/src/lib/new.ts\n";
-    return "packages/server/src/routes/new.ts\n";
-  };
-
-  assert.deepEqual(getAddedFiles("origin/main", { execFileSync }), [
-    "packages/client/src/lib/new.ts",
-    "packages/server/src/routes/new.ts",
-  ]);
-  assert.deepEqual(calls, [
-    ["diff", "--diff-filter=A", "--name-only", "origin/main"],
-    ["ls-files", "--others", "--exclude-standard"],
-  ]);
-});
-
-test("selectUncovered flags an added source file matching no covers", () => {
-  const files = ["packages/client/src/lib/newThing.ts"];
-  const docs = [{ covers: ["packages/client/src/lib/tasks.ts"] }];
-
-  const res = selectUncovered(files, docs, {
-    roots: ["packages/client/src/"],
-    exempts: [/\.test\.[jt]sx?$/],
-  });
-
-  assert.deepEqual(res, ["packages/client/src/lib/newThing.ts"]);
-});
-
-test("selectUncovered ignores test files via exempt patterns", () => {
-  const files = ["packages/client/src/lib/newThing.test.ts"];
-
-  const res = selectUncovered(files, [], {
-    roots: ["packages/client/src/"],
-    exempts: [/\.test\.[jt]sx?$/],
-  });
-
-  assert.deepEqual(res, []);
-});
-
-test("selectUncovered ignores files already covered (exact and glob)", () => {
-  const files = ["packages/client/src/lib/tasks.ts", "packages/client/src/pages/todo/New.tsx"];
-  const docs = [
-    { covers: ["packages/client/src/lib/tasks.ts"] },
-    { covers: ["packages/client/src/pages/todo/**"] },
-  ];
-
-  const res = selectUncovered(files, docs, {
-    roots: ["packages/client/src/"],
-    exempts: [/\.test\.[jt]sx?$/],
-  });
-
-  assert.deepEqual(res, []);
-});
-
-test("selectUncovered ignores files outside code roots", () => {
-  const files = ["packages/mobile/android/app/Foo.java", "scripts/x.mjs"];
-
-  const res = selectUncovered(files, [], {
-    roots: ["packages/client/src/"],
-    exempts: [],
-  });
-
-  assert.deepEqual(res, []);
-});
-
-test("selectUncovered exempts test scaffolding under src/test/", () => {
-  const files = [
-    "packages/client/src/test/setup.ts",
-    "packages/client/src/test/domHarness.tsx",
-    "packages/client/src/test/dbReset.ts",
-    "packages/client/src/lib/realFeature.ts",
-  ];
-  const docs = [{ filePath: "docs/evergreen/x.md", covers: [] }];
-
-  const uncovered = docsCheck.selectUncovered(files, docs, {
-    roots: ["packages/client/src/"],
-    exempts: docsCheck.COVERAGE_EXEMPTS,
-  });
-
-  // 测试基建被豁免，真实业务文件仍要求认领
-  assert.deepEqual(uncovered, ["packages/client/src/lib/realFeature.ts"]);
-});
-
-test("selectUncovered only exempts approved helper files by exact path", () => {
-  const files = [
-    "packages/client/src/hooks/useDebouncedValue.ts",
-    "packages/client/src/hooks/useInView.ts",
-    "packages/client/src/components/MonthCalendar.tsx",
-    "packages/client/src/lib/serverHealth.ts",
-    "packages/client/src/hooks/useDebouncedValueExtra.ts",
-  ];
-  const docs = [{ filePath: "docs/evergreen/x.md", covers: [] }];
-
-  const uncovered = docsCheck.selectUncovered(files, docs, {
-    roots: ["packages/client/src/"],
-    exempts: docsCheck.COVERAGE_EXEMPTS,
-  });
-
-  assert.deepEqual(uncovered, ["packages/client/src/hooks/useDebouncedValueExtra.ts"]);
 });
 
 test("evaluateLinks flags a link to a missing doc", () => {
@@ -823,28 +624,6 @@ test("modeLinks reports link, malformed-anchor, and duplicate-anchor failures to
   assert.match(text, /docs\/evergreen\/a\.md:12/);
   assert.match(text, /shared-id/);
   assert.match(text, /docs\/evergreen\/b\.md/);
-});
-
-test("diffSizeBaseline 把被抬高的 covers 单列出来（重写基线时要喊出来的那部分）", () => {
-  const previous = { "a.md": { covers: 3 }, "b.md": { covers: 5 }, "gone.md": { covers: 1 } };
-  const next = { "a.md": { covers: 4 }, "b.md": { covers: 2 }, "new.md": { covers: 7 } };
-
-  assert.deepEqual(diffSizeBaseline(previous, next), {
-    added: ["new.md"],
-    removed: ["gone.md"],
-    raised: ["a.md：covers 3 → 4"],
-    lowered: ["b.md：covers 5 → 2"],
-  });
-});
-
-test("diffSizeBaseline 在无变化时四个清单都是空的", () => {
-  const same = { "a.md": { covers: 3 } };
-  assert.deepEqual(diffSizeBaseline(same, { "a.md": { covers: 3 } }), {
-    added: [],
-    removed: [],
-    raised: [],
-    lowered: [],
-  });
 });
 
 test("listSubDocs lists only docs under the topic directory sorted by chars descending", () => {

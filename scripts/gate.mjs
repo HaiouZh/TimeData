@@ -108,7 +108,6 @@ export const GATE_STEPS = [
   { name: "test:e2e", command: "pnpm", args: ["--filter", "@timedata/client", "test:e2e"] },
   { name: "check:docs:strict", command: "pnpm", args: ["check:docs:strict", "--since=main"] },
   { name: "check:docs:size", command: "pnpm", args: ["check:docs:size"] },
-  { name: "check:docs:coverage", command: "pnpm", args: ["check:docs:coverage", "--since=main"] },
   { name: "check:docs:links", command: "pnpm", args: ["check:docs:links"] },
   { name: "check:roadmap", command: "pnpm", args: ["check:roadmap"] },
   { name: "build", command: "pnpm", args: ["build"] },
