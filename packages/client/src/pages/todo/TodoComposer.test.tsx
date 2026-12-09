@@ -142,6 +142,21 @@ describe("TodoComposer 底部操作栏", () => {
     await unmount(root);
   });
 
+  it("回车后写库期间接着打的字不被清掉", async () => {
+    const { host, root } = await render();
+    await clickAndFlush(host.querySelector('[aria-label="新建任务"]'));
+    await act(async () => setValue(createInput(host) as HTMLInputElement, "a"));
+    await act(async () => {
+      host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      // 同一个同步段里接着打下一条：此刻 addTask 还没写完库。
+      setValue(createInput(host) as HTMLInputElement, "b");
+    });
+    await waitForTaskCount(1);
+    await flush();
+    expect(createInput(host)?.value).toBe("b");
+    await unmount(root);
+  });
+
   it("有搜索词时点 + 清空搜索词且新建框为空", async () => {
     const { host, root } = await render();
     await act(async () => setValue(input(host) as HTMLInputElement, "旧词"));

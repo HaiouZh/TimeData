@@ -59,7 +59,7 @@ export async function convertQuickNoteToTask(
     targetLabel = toInbox ? "收件箱" : "今天";
   } else {
     const goal = await db.goals.get(target.goalId);
-    if (!goal || goal.kind !== "project" || goal.status !== "active") throw new Error("项目不存在或已归档");
+    if (goal?.kind !== "project" || goal.status !== "active") throw new Error("项目不存在或已归档");
     targetLabel = goal.title;
   }
 

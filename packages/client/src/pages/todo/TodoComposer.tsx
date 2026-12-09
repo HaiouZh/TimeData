@@ -86,12 +86,16 @@ export function TodoComposer({
   async function submit(event: FormEvent<HTMLElement>) {
     event.preventDefault();
     if (!creating || !draft.trim() || saving) return;
+    // 提交即清空：连续录入时写库那几毫秒里接着打的下一条不能被「写完再清空」抹掉。
+    const title = draft;
+    setDraft("");
     setSaving(true);
     setError(null);
     try {
-      await addTask({ title: draft, toInbox: destination === "inbox", tags: includeTags });
-      setDraft("");
+      await addTask({ title, toInbox: destination === "inbox", tags: includeTags });
     } catch (err) {
+      // 失败把原文放回，但不覆盖已经开始打的新内容。
+      setDraft((current) => (current === "" ? title : current));
       setError((err as Error).message);
     } finally {
       setSaving(false);

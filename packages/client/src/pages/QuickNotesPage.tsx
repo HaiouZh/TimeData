@@ -849,6 +849,11 @@ export default function QuickNotesPage() {
   }
 
   async function handleConvert(note: QuickNote, target: ConvertTarget) {
+    // 正在编辑这条速记时追加标记，随后保存的编辑缓冲（基于转换前的正文）会把标记覆盖掉。
+    if (editingIdRef.current === note.id) {
+      showStatus("正在编辑这条速记，先保存或取消再转任务");
+      return;
+    }
     setError(null);
     try {
       const conv = await convertQuickNoteToTask(note.id, target);
@@ -870,9 +875,13 @@ export default function QuickNotesPage() {
       showStatus("正在编辑这条速记，先退出编辑再撤销");
       return;
     }
-    const result = await undoQuickNoteConversion(conv);
-    clearActionToast();
-    if (result === "task-only") showStatus("已删除该任务，速记已改动过，未恢复原文");
+    try {
+      const result = await undoQuickNoteConversion(conv);
+      clearActionToast();
+      if (result === "task-only") showStatus("已删除该任务，速记已改动过，未恢复原文");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "撤销失败");
+    }
   }
 
   async function startEditing(note: QuickNote) {
