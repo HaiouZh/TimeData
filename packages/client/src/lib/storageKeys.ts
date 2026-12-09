@@ -43,4 +43,6 @@ export const STORAGE_KEYS = {
   keyboardProbe: "timedata_keyboard_probe",
   // 键盘读数浮层是否显示（探针开着才生效）。
   keyboardDebug: "timedata_keyboard_debug",
+  // 功能计数 {日期: {功能键: 次数}}，今天之前的天随同步上报后删除（workbench-slim 阶段2）。
+  featureUsage: "timedata_feature_usage",
 } as const;

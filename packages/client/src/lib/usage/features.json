@@ -1,0 +1,293 @@
+[
+  {
+    "key": "page.timeline",
+    "label": "时间轴（首页）",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/"
+  },
+  {
+    "key": "page.quickNotes",
+    "label": "记录（速记）",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/quick-notes"
+  },
+  {
+    "key": "page.diary",
+    "label": "日记",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/diary"
+  },
+  {
+    "key": "page.diaryReview",
+    "label": "日记回顾",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/diary/review"
+  },
+  {
+    "key": "page.todo",
+    "label": "待办",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/todo"
+  },
+  {
+    "key": "page.tracks",
+    "label": "轨道列表",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/tracks"
+  },
+  {
+    "key": "page.trackDetail",
+    "label": "轨道详情",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/tracks/:id"
+  },
+  {
+    "key": "page.overview",
+    "label": "全貌",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/goals"
+  },
+  {
+    "key": "page.goalsManage",
+    "label": "目标管理",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/goals/manage"
+  },
+  {
+    "key": "page.goalDetail",
+    "label": "目标详情",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/goals/:id"
+  },
+  {
+    "key": "page.entryNew",
+    "label": "新建时间记录",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/entries/new"
+  },
+  {
+    "key": "page.entryEdit",
+    "label": "编辑时间记录",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/entries/:id/edit"
+  },
+  {
+    "key": "page.search",
+    "label": "搜索",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/search"
+  },
+  {
+    "key": "page.stats",
+    "label": "统计",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/stats"
+  },
+  {
+    "key": "page.statsTime",
+    "label": "时间统计",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/stats/time"
+  },
+  {
+    "key": "page.statsTodo",
+    "label": "待办统计",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/stats/todo"
+  },
+  {
+    "key": "page.settings",
+    "label": "设置",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings"
+  },
+  {
+    "key": "page.settingsCategories",
+    "label": "设置·分类",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/categories"
+  },
+  {
+    "key": "page.settingsCategoryDetail",
+    "label": "设置·分类详情",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/categories/:id"
+  },
+  {
+    "key": "page.settingsServer",
+    "label": "设置·服务器",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/server"
+  },
+  {
+    "key": "page.settingsMore",
+    "label": "设置·更多",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/more"
+  },
+  {
+    "key": "page.settingsNav",
+    "label": "设置·导航",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/nav"
+  },
+  {
+    "key": "page.settingsTracks",
+    "label": "设置·轨道",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/tracks"
+  },
+  {
+    "key": "page.settingsInsights",
+    "label": "设置·洞察",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/insights"
+  },
+  {
+    "key": "page.settingsStatsLayout",
+    "label": "设置·统计布局",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/stats-layout"
+  },
+  {
+    "key": "page.settingsData",
+    "label": "设置·数据",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/data"
+  },
+  {
+    "key": "page.settingsAdminInsights",
+    "label": "设置·管理洞察",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/admin-insights"
+  },
+  {
+    "key": "page.settingsDiary",
+    "label": "设置·日记",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/diary"
+  },
+  {
+    "key": "page.settingsTodoGravity",
+    "label": "设置·待办引力",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/todo-gravity"
+  },
+  {
+    "key": "page.settingsTodoStatsLayout",
+    "label": "设置·待办统计布局",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/todo-stats-layout"
+  },
+  {
+    "key": "page.settingsDesktop",
+    "label": "设置·桌面端",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/settings/desktop"
+  },
+  {
+    "key": "page.devStyleguide",
+    "label": "样式手册（开发）",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 1,
+    "route": "/dev/styleguide"
+  },
+  {
+    "key": "todo.createMode",
+    "label": "待办底栏点「+」进入新建",
+    "since": "2026-12-09",
+    "window": 30,
+    "min": 3
+  },
+  {
+    "key": "todo.create",
+    "label": "待办底栏新建一条任务",
+    "since": "2026-12-09",
+    "window": 30,
+    "min": 3
+  },
+  {
+    "key": "todo.search",
+    "label": "待办底栏发起一次搜索",
+    "since": "2026-12-09",
+    "window": 30,
+    "min": 3
+  },
+  {
+    "key": "quicknote.convert",
+    "label": "速记「转任务」",
+    "since": "2026-12-09",
+    "window": 30,
+    "min": 3
+  },
+  {
+    "key": "quicknote.saveTodo",
+    "label": "速记草稿「存待办」",
+    "since": "2026-12-09",
+    "window": 30,
+    "min": 3
+  }
+]
