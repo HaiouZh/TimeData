@@ -9,6 +9,8 @@ export interface QuickNoteActionMenuProps {
   onDelete: () => void;
   /** 不传就没有「选择」项：搜索态进多选会自动退出搜索，那里不提供它。 */
   onSelect?: () => void;
+  /** 不传就没有「转任务…」项。 */
+  onConvert?: () => void;
   onTogglePin: () => void;
   onClose: () => void;
 }
@@ -26,12 +28,13 @@ export default function QuickNoteActionMenu({
   onEdit,
   onDelete,
   onSelect,
+  onConvert,
   onTogglePin,
   onClose,
 }: QuickNoteActionMenuProps) {
   const viewportWidth = typeof window === "undefined" ? 360 : window.innerWidth;
   const viewportHeight = typeof window === "undefined" ? 640 : window.innerHeight;
-  const itemCount = onSelect ? 5 : 4;
+  const itemCount = 4 + (onSelect ? 1 : 0) + (onConvert ? 1 : 0);
   const menuHeight = itemCount * MENU_ITEM_HEIGHT + MENU_PADDING;
   const left = Math.max(8, Math.min(x, viewportWidth - MENU_WIDTH - 8));
   const top = Math.max(8, Math.min(y, viewportHeight - menuHeight - 8));
@@ -90,6 +93,16 @@ export default function QuickNoteActionMenu({
         >
           编辑
         </button>
+        {onConvert && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => run(onConvert)}
+            className="block w-full px-4 py-2 text-left td-text-label text-ink hover:bg-surface-hover"
+          >
+            转任务…
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"

@@ -1882,6 +1882,28 @@ describe("捕捉中心", () => {
     await unmount(root);
   });
 
+  it("速记菜单「转任务…」→ 默认去处：建出任务、速记末尾出现标记、提示可撤销", async () => {
+    await setTodoDefaultDestination("inbox");
+    const note = await addQuickNote("整理动效文章\nhttps://example.com/a", {});
+    const { host, root } = await renderPage();
+
+    await openMenu(host, "整理动效文章");
+    await click(menuItem(host, "转任务…"));
+    await click(menuItem(host, "收件箱"));
+
+    const tasks = await db.tasks.toArray();
+    expect(tasks).toEqual([expect.objectContaining({ title: "整理动效文章" })]);
+    expect((await db.quickNotes.get(note.id))?.text.endsWith("→ 已转任务（收件箱）")).toBe(true);
+    expect(host.textContent).toContain("已转任务 · 收件箱");
+
+    await click(lastButtonByText(host, "撤销"));
+
+    await expect(db.tasks.count()).resolves.toBe(0);
+    expect((await db.quickNotes.get(note.id))?.text).toBe("整理动效文章\nhttps://example.com/a");
+
+    await unmount(root);
+  });
+
   it("撤销时输入框已有新内容就不覆盖它，只说明没回填", async () => {
     const { host, root } = await renderPage();
 
@@ -2337,7 +2359,7 @@ describe("搜索结果长按", () => {
     return Array.from(host.querySelectorAll('button[role="menuitem"]')).map((button) => button.textContent ?? "");
   }
 
-  it("右键 / 长按搜索结果弹出四项菜单：复制、编辑、置顶、删除——没有「选择」", async () => {
+  it("右键 / 长按搜索结果弹出五项菜单：复制、编辑、转任务…、置顶、删除——没有「选择」", async () => {
     const { host, card, cleanup } = await renderSearch("蓝莓 目标", "蓝莓");
     try {
       await act(async () => {
@@ -2345,7 +2367,7 @@ describe("搜索结果长按", () => {
       });
       await flush();
 
-      expect(menuLabels(host)).toEqual(["复制", "编辑", "置顶", "删除"]);
+      expect(menuLabels(host)).toEqual(["复制", "编辑", "转任务…", "置顶", "删除"]);
       // 还在搜索态：弹菜单本身不把人拽离搜索流。
       expect(searchInput(host).value).toBe("蓝莓");
     } finally {

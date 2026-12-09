@@ -56,7 +56,8 @@ import {
   setQuickNotePinned,
   updateQuickNote,
 } from "../lib/quickNotes.ts";
-import { readTodoDefaultDestination } from "../lib/settings/todoDefaultDestinationSetting.js";
+import { db } from "../db/index.js";
+import { readTodoDefaultDestination, useTodoDefaultDestination } from "../lib/settings/todoDefaultDestinationSetting.js";
 import { addTask, deleteTask } from "../lib/tasks.js";
 import { formatTime, getDateString, isValidDateString } from "../lib/time.ts";
 import { useIsWideScreen } from "../lib/useIsWideScreen.js";
@@ -76,6 +77,8 @@ import { downloadQuickNotesJson, downloadQuickNotesMarkdown } from "../quick-not
 import HighlightedText from "../quick-notes/HighlightedText.tsx";
 import { shouldShowJumpToLatest } from "../quick-notes/jumpToLatest.ts";
 import NoteBubble from "../quick-notes/NoteBubble.tsx";
+import ConvertTargetPicker from "../quick-notes/ConvertTargetPicker.tsx";
+import { type ConvertTarget, type QuickNoteConversion, convertQuickNoteToTask, undoQuickNoteConversion } from "../quick-notes/convertToTask.ts";
 import QuickNoteActionMenu from "../quick-notes/QuickNoteActionMenu.tsx";
 import { revealList, scrollToLatest } from "../quick-notes/scrollToLatest.ts";
 import { searchQuickNotes } from "../quick-notes/searchQuickNotes.ts";
@@ -146,6 +149,17 @@ export default function QuickNotesPage() {
   const [status, setStatus] = useState<string | null>(null);
   const { toast: actionToast, showToast: showActionToast, clearToast: clearActionToast } = useActionToast();
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [convertTarget, setConvertTarget] = useState<MenuTarget | null>(null);
+  const todoDestination = useTodoDefaultDestination();
+  const activeProjects =
+    useLiveQuery(
+      async () =>
+        (await db.goals.toArray())
+          .filter((goal) => goal.kind === "project" && goal.status === "active")
+          .map((goal) => ({ id: goal.id, title: goal.title }))
+          .sort((a, b) => a.title.localeCompare(b.title, "zh-Hans-CN")),
+      [],
+    ) ?? [];
   const [composerInsetPx, setComposerInsetPx] = useState(DEFAULT_COMPOSER_INSET_PX);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -832,6 +846,33 @@ export default function QuickNotesPage() {
     // bail-out），写盘 effect 永远不会再跑，localStorage 就永久停在被清掉的那次。
     writeComposerDraft(text);
     focusInput();
+  }
+
+  async function handleConvert(note: QuickNote, target: ConvertTarget) {
+    setError(null);
+    try {
+      const conv = await convertQuickNoteToTask(note.id, target);
+      showActionToast({
+        message: `已转任务 · ${conv.targetLabel}`,
+        actions: [
+          { label: "撤销", onClick: () => void handleUndoConvert(conv) },
+          { label: "去待办", onClick: () => navigate("/todo") },
+        ],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "转任务失败");
+    }
+  }
+
+  async function handleUndoConvert(conv: QuickNoteConversion) {
+    // 正在编辑这条速记时回滚正文，会被随后保存的编辑缓冲（基于带标记的正文）覆盖回去。
+    if (editingIdRef.current === conv.noteId) {
+      showStatus("正在编辑这条速记，先退出编辑再撤销");
+      return;
+    }
+    const result = await undoQuickNoteConversion(conv);
+    clearActionToast();
+    if (result === "task-only") showStatus("已删除该任务，速记已改动过，未恢复原文");
   }
 
   async function startEditing(note: QuickNote) {
@@ -1687,8 +1728,19 @@ export default function QuickNotesPage() {
           onDelete={() => void handleDelete(menu.note)}
           // 搜索态不给「选择」：进多选会自动退出搜索，等于把人拽离搜索流。
           onSelect={searchOpen ? undefined : () => enterSelection(menu.note)}
+          onConvert={() => setConvertTarget(menu)}
           onTogglePin={() => void handleTogglePin(menu.note)}
           onClose={() => setMenu(null)}
+        />
+      )}
+      {convertTarget && (
+        <ConvertTargetPicker
+          x={convertTarget.x}
+          y={convertTarget.y}
+          defaultLabel={todoDestination === "inbox" ? "收件箱" : "今天"}
+          projects={activeProjects}
+          onPick={(target) => void handleConvert(convertTarget.note, target)}
+          onClose={() => setConvertTarget(null)}
         />
       )}
       {dialog}
