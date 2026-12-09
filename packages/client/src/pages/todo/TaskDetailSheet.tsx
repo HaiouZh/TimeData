@@ -11,6 +11,7 @@ import { db } from "../../db/index.js";
 import { useActionToast } from "../../hooks/useActionToast.js";
 import { contentTint } from "../../lib/contentTint.js";
 import { getActiveSession, grabTaskToHand, releaseTaskFromHand } from "../../lib/sessions.js";
+import { planJumpToCurrent } from "../../lib/tasks/jumpToCurrent.js";
 import { normalizeScheduledDate } from "../../lib/tasks/placement.js";
 import { recurrenceToCustomInput } from "../../lib/tasks/recurrencePresets.js";
 import { subtaskProgress } from "../../lib/tasks/subtasks.js";
@@ -18,6 +19,7 @@ import { taskTimeLabel } from "../../lib/tasks/taskTimeLabel.js";
 import {
   applyRecurrenceChoice,
   deleteTaskCascade,
+  jumpRuleToCurrent,
   markOccurrenceSkipped,
   scheduleTask,
   updateTask,
@@ -30,6 +32,7 @@ import {
 } from "../../lib/taskTrackPromote.js";
 import { formatYearAwareMonthDay, getDateString } from "../../lib/time.js";
 import { listTracks } from "../../lib/tracks.js";
+import { countFeature } from "../../lib/usage/featureUsage.js";
 import { MonthCalendar } from "../../components/ui/MonthCalendar.js";
 import { CustomRecurrencePage } from "./CustomRecurrencePage.js";
 import { InlineChildren } from "./InlineChildren.js";
@@ -76,7 +79,7 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [overlay, setOverlay] = useState<"none" | "preset" | "custom" | "delete">("none");
+  const [overlay, setOverlay] = useState<"none" | "preset" | "custom" | "delete" | "jump">("none");
   const [tagDraft, setTagDraft] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   // 子任务日期入口的日历展开态：只给日期不给重复（design §5.1），独立于 overlay 的重复编辑面板。
@@ -185,9 +188,7 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
   // 可见性：排除重复任务、已完成任务（design §四的升格边界）；阶段3 起子任务同样可升格。
   // ruleId 非空 = occurrence，它自身的 recurrence 恒为 null（带 recurrence 的是模板），
   // 故「重复任务不给升格」必须单独判 ruleId——只看 recurrence 的话 pending occurrence 三项全过、照样露入口。
-  const canPromoteToTrack = task
-    ? task.recurrence === null && (task.ruleId ?? null) === null && !task.done
-    : false;
+  const canPromoteToTrack = task ? task.recurrence === null && (task.ruleId ?? null) === null && !task.done : false;
   // 升格是「先查后建」跨一次异步 DB 读的 check-then-act：无守卫时双击会各读到「未挂轨道」、各建一条。
   // ref 而非 state 才守得住——同一拍内派发的两次 click 共享同一份渲染闭包，state 还没回填。
   // state 只负责把按钮置灰（给出「点上了」的反馈，本身也是防连点的第一道）。
@@ -268,6 +269,10 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
     : task?.startAt
       ? getDateString(new Date(task.startAt))
       : todayDate;
+  // 落后了才有计划：当前那发不是「最近一次 ≤ 今天」时给「跳到本次」出口（workbench-slim 阶段3）。
+  const jumpPlan = recurrenceTarget?.recurrence
+    ? planJumpToCurrent(recurrenceTarget, ruleOccurrences, new Date())
+    : null;
   const nextTimeLabel = recurrenceTarget ? taskTimeLabel(recurrenceTarget, ruleOccurrences) : "设定时间";
   // 规则模板勾选=代理完成最新一发；未到期时也允许人工提前完成，无下一发（耗尽）才置灰。
   const ruleCanComplete = task?.recurrence ? pendingOccurrence != null || nextDue != null : false;
@@ -388,7 +393,11 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
         </div>
 
         {task && subtaskTotal > 0 && (
-          <div data-testid="subtask-progress" className="task-subtask-progress w-full bg-surface-hover" aria-hidden="true">
+          <div
+            data-testid="subtask-progress"
+            className="task-subtask-progress w-full bg-surface-hover"
+            aria-hidden="true"
+          >
             <div
               data-testid="subtask-progress-fill"
               className={`h-full transition-all ${subtaskDone === subtaskTotal ? "bg-ok" : "bg-accent-strong"}`}
@@ -457,6 +466,15 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
                       重复规则已删除，不能在这里改
                     </span>
                   ) : null}
+                  {jumpPlan && recurrenceTarget && (
+                    <button
+                      type="button"
+                      onClick={() => setOverlay("jump")}
+                      className="inline-flex min-h-8 items-center rounded-ctl bg-surface-hover px-2 py-0.5 td-text-caption text-ink-2 hover:bg-surface-elevated"
+                    >
+                      跳到本次
+                    </button>
+                  )}
                   {subtaskTotal > 0 && (
                     <span className="td-text-caption text-ink-3">
                       <span aria-hidden="true">
@@ -620,6 +638,23 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
             setOverlay("none");
             void run(() => updateTask(recurrenceTarget.id, { recurrence, startAt: normalizeScheduledDate(startDate) }));
           }}
+        />
+      )}
+      {overlay === "jump" && jumpPlan && recurrenceTarget && (
+        <ConfirmSheet
+          open
+          title="跳到本次？"
+          body={`将跳过 ${jumpPlan.skipDates.length} 次（${formatYearAwareMonthDay(jumpPlan.skipDates[0] ?? "")} 起），只留 ${formatYearAwareMonthDay(jumpPlan.targetDate)} 这一次。跳过的不会再出现，也不能撤销。`}
+          confirmLabel={`跳过 ${jumpPlan.skipDates.length} 次`}
+          onConfirm={() => {
+            const ruleId = recurrenceTarget.id;
+            setOverlay("none");
+            void (async () => {
+              const plan = await run(() => jumpRuleToCurrent(ruleId));
+              if (plan) countFeature("todo.jumpToCurrent");
+            })();
+          }}
+          onCancel={() => setOverlay("none")}
         />
       )}
       {overlay === "delete" && task && (

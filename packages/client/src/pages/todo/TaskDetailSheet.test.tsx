@@ -7,7 +7,14 @@ import { SyncProvider } from "../../contexts/SyncContext.tsx";
 import { normalizeScheduledDate, placementForTask } from "../../lib/tasks/placement.js";
 import { recurrenceSummary } from "../../lib/tasks/recurrence.js";
 import { grabTaskToHand } from "../../lib/sessions.js";
-import { addTask, createChildTask, runMaterialization, setTaskTags, toggleTaskDone, updateTask } from "../../lib/tasks.js";
+import {
+  addTask,
+  createChildTask,
+  runMaterialization,
+  setTaskTags,
+  toggleTaskDone,
+  updateTask,
+} from "../../lib/tasks.js";
 import { promoteTaskToTrack } from "../../lib/taskTrackPromote.js";
 import { addDays, getDateString } from "../../lib/time.js";
 import { db, resetDb } from "../../test/dbReset.js";
@@ -1207,5 +1214,45 @@ describe("子任务解锁（阶段3）", () => {
     await settle();
     expect(host.querySelector('button[aria-label="编辑重复与时间"]')).toBeNull();
     await unmount(root);
+  });
+});
+
+describe("TaskDetailSheet「跳到本次」", () => {
+  const buttonByText = (text: string) =>
+    [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) ?? null;
+
+  async function behindRule(daysBehind: number) {
+    const now = new Date();
+    const start = addDays(getDateString(now), -daysBehind);
+    const rule = await addTask({
+      title: "周总结",
+      recurrence: { freq: "daily", interval: 1, basis: "due" },
+      startAt: normalizeScheduledDate(start),
+    });
+    await runMaterialization(now);
+    return rule;
+  }
+
+  it("落后时出按钮，确认后只剩今天这一发待处理", async () => {
+    const rule = await behindRule(4);
+    const { root } = await renderSheet(rule.id);
+    await click(buttonByText("跳到本次"));
+    await settle();
+    expect(document.body.textContent).toContain("将跳过 4 次");
+    await click(buttonByText("跳过 4 次"));
+    await settle();
+    await settle();
+    const pending = (await db.tasks.where("ruleId").equals(rule.id).toArray()).filter((o) => !o.done && !o.skipped);
+    expect(pending.map((o) => o.scheduledAt)).toEqual([normalizeScheduledDate(getDateString(new Date()))]);
+    for (let i = 0; i < 10 && buttonByText("跳到本次"); i += 1) await settle();
+    expect(buttonByText("跳到本次")).toBeNull();
+    unmount(root);
+  });
+
+  it("当前那发就是今天时不出按钮", async () => {
+    const rule = await behindRule(0);
+    const { root } = await renderSheet(rule.id);
+    expect(buttonByText("跳到本次")).toBeNull();
+    unmount(root);
   });
 });
