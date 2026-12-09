@@ -204,7 +204,13 @@ async function openGravityReview(host: HTMLElement): Promise<void> {
 }
 
 async function typeAndAdd(host: HTMLElement, title: string) {
-  const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+  // 底栏默认是搜索；建任务要先点「+」进入新建模式（workbench-slim 入口收口）。
+  if (!host.querySelector('input[placeholder="新任务…"]')) {
+    await act(async () => {
+      (host.querySelector('[aria-label="新建任务"]') as HTMLButtonElement | null)?.click();
+    });
+  }
+  const input = host.querySelector('input[placeholder="新任务…"]') as HTMLInputElement;
   const form = host.querySelector("form");
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -486,7 +492,7 @@ describe("TodoPage", () => {
     await waitForText(host, "更远还有 1 条");
     expect(host.textContent).not.toContain("远期独有词");
 
-    const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       setter?.call(input, "远期独有词");
@@ -648,7 +654,7 @@ describe("TodoPage", () => {
     await clickEl('[aria-label="筛选 工作"]');
     await clickEl('[aria-label="收起标签筛选"]');
 
-    const inputEl = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const inputEl = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(inputEl, "报告");
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
@@ -703,7 +709,7 @@ describe("TodoPage", () => {
     const { host, root } = await renderPage();
     await waitForText(host, "自由任务");
 
-    const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await setInputValue(input, "自由");
     await flushAsync();
     expect(host.querySelector('[data-section="todo-projects"]')).toBeNull();
@@ -727,7 +733,7 @@ describe("TodoPage", () => {
     const { host, root } = await renderPage();
     await waitForCondition(() => host.querySelector('[data-testid="project-group"]') !== null, "project group");
 
-    const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await setInputValue(input, "完全不匹配");
     await waitForText(host, "项目区无匹配任务");
 
@@ -832,7 +838,7 @@ describe("TodoPage", () => {
 
     const { host, root } = await renderPage();
     await waitForText(host, "水下 1 条");
-    const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "搜索词");
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1016,7 +1022,7 @@ describe("TodoPage", () => {
     await waitForText(host, "水下 1 条");
 
     // 搜索
-    const input = host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "搜索词");
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2051,7 +2057,7 @@ describe("TodoPage occurrence 删除分流", () => {
 });
 
 describe("TodoPage 多选态", () => {
-  const COMPOSER_INPUT = 'input[placeholder="做什么？怎样算做完…"]';
+  const COMPOSER_INPUT = 'input[placeholder="搜索任务…"]';
 
   it("收件箱标题右侧的「圈成项目」进入多选，操作栏顶替记录框", async () => {
     await addTask({ title: "买灯", toInbox: true });

@@ -1,5 +1,5 @@
-import { MagnifyingGlass, Tag, X } from "@phosphor-icons/react";
-import { type FormEvent, type MutableRefObject, type Ref, useCallback, useState } from "react";
+import { MagnifyingGlass, Plus, Tag, X } from "@phosphor-icons/react";
+import { type FormEvent, type KeyboardEvent, type MutableRefObject, type Ref, useCallback, useRef, useState } from "react";
 import { Icon } from "../../components/Icon.js";
 import { KeyboardDock } from "../../components/KeyboardDock.js";
 import { focusOnPointerDown } from "../../lib/fastFocus.js";
@@ -45,6 +45,11 @@ export function TodoComposer({
   const destination = useTodoDefaultDestination();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 默认是搜索：底栏打字只过滤、永不建任务；点「+」才进入新建模式（workbench-slim 入口收口）。
+  // 新建框的文字留在本组件，不经 composerText——那是 TodoPage 的搜索词，混用会让新建时列表被过滤。
+  const [mode, setMode] = useState<"search" | "create">("search");
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   // 定位/抬升/运动全在 KeyboardDock；这里只把外部量高用的 formRef 接到驻坞元素上。
   const setFormRef = useCallback(
     (el: HTMLElement | null) => {
@@ -56,15 +61,36 @@ export function TodoComposer({
   );
 
   const hasTags = tags.length > 0;
-  const searching = !filterOpen && composerText.trim() !== "";
+  const creating = mode === "create";
+  const searching = !creating && !filterOpen && composerText.trim() !== "";
+
+  function enterCreate() {
+    onComposerTextChange("");
+    setDraft("");
+    setMode("create");
+    inputRef.current?.focus();
+  }
+
+  function exitCreate() {
+    setDraft("");
+    setMode("search");
+  }
+
+  function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (creating && event.key === "Escape") {
+      event.preventDefault();
+      exitCreate();
+    }
+  }
 
   async function submit(event: FormEvent<HTMLElement>) {
     event.preventDefault();
+    if (!creating || !draft.trim() || saving) return;
     setSaving(true);
     setError(null);
     try {
-      await addTask({ title: composerText, toInbox: destination === "inbox", tags: includeTags });
-      onComposerTextChange("");
+      await addTask({ title: draft, toInbox: destination === "inbox", tags: includeTags });
+      setDraft("");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -132,30 +158,56 @@ export function TodoComposer({
             <>
               <div className="relative min-w-0 flex-1">
                 <input
-                  value={composerText}
-                  onChange={(event) => onComposerTextChange(event.currentTarget.value)}
+                  ref={inputRef}
+                  value={creating ? draft : composerText}
+                  onChange={(event) =>
+                    creating ? setDraft(event.currentTarget.value) : onComposerTextChange(event.currentTarget.value)
+                  }
+                  onKeyDown={onInputKeyDown}
                   onPointerDown={focusOnPointerDown}
-                  placeholder="做什么？怎样算做完…"
+                  placeholder={creating ? "新任务…" : "搜索任务…"}
                   className="min-h-11 w-full rounded-ctl border border-border bg-surface px-3 pr-9 text-ink outline-none focus:border-accent"
                 />
-                {composerText && (
+                {creating ? (
                   <button
                     type="button"
-                    aria-label="清空搜索"
-                    onClick={() => onComposerTextChange("")}
+                    aria-label="退出新建"
+                    onClick={exitCreate}
                     className="absolute inset-y-0 right-1 my-auto flex h-7 w-7 items-center justify-center rounded-ctl text-ink-3 hover:text-ink"
                   >
                     <Icon icon={X} size={16} />
                   </button>
+                ) : (
+                  composerText && (
+                    <button
+                      type="button"
+                      aria-label="清空搜索"
+                      onClick={() => onComposerTextChange("")}
+                      className="absolute inset-y-0 right-1 my-auto flex h-7 w-7 items-center justify-center rounded-ctl text-ink-3 hover:text-ink"
+                    >
+                      <Icon icon={X} size={16} />
+                    </button>
+                  )
                 )}
               </div>
-              <button
-                type="submit"
-                disabled={saving || !composerText.trim()}
-                className="min-h-11 shrink-0 rounded-ctl bg-accent px-4 td-text-label font-medium text-page disabled:opacity-60"
-              >
-                添加
-              </button>
+              {creating ? (
+                <button
+                  type="submit"
+                  disabled={saving || !draft.trim()}
+                  className="min-h-11 shrink-0 rounded-ctl bg-accent px-4 td-text-label font-medium text-page disabled:opacity-60"
+                >
+                  添加
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="新建任务"
+                  onClick={enterCreate}
+                  className="flex min-h-11 w-11 shrink-0 items-center justify-center rounded-ctl bg-accent text-page"
+                >
+                  <Icon icon={Plus} size={18} />
+                </button>
+              )}
             </>
           )}
         </div>

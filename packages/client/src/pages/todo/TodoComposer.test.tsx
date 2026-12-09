@@ -64,20 +64,23 @@ const clickAndFlush = async (el: Element | null) => {
   await click(el);
   await flush();
 };
-const input = (host: HTMLElement) => host.querySelector('input[placeholder="做什么？怎样算做完…"]') as HTMLInputElement | null;
+const input = (host: HTMLElement) => host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement | null;
+const createInput = (host: HTMLElement) => host.querySelector('input[placeholder="新任务…"]') as HTMLInputElement | null;
+const submitForm = (host: HTMLElement) =>
+  act(async () => {
+    host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
 
 // 上限用「事件循环轮次」而非墙钟：等的是同线程的 Dexie 写 + React 重渲染，
 // 快桶 isolate:false 多 worker 并行时墙钟会在很少的轮次内流干，导致没坏也判超时。
 const MAX_FLUSHES = 200;
 
-// addTask 是异步（Dexie 写 + setText 回填），点提交到输入框清空之间隔着多个宏任务边界。
-// 单次 flush 在重载下不够，沿用主仓既有的 setTimeout(0) 宏任务边界轮询直到清空。
-async function waitForInputValue(host: HTMLElement, expected: string) {
+async function waitForTaskCount(expected: number) {
   for (let i = 0; i < MAX_FLUSHES; i += 1) {
-    if ((input(host)?.value ?? null) === expected) return;
+    if ((await db.tasks.count()) === expected) return;
     await flush();
   }
-  throw new Error(`Timed out waiting for input value ${expected}`);
+  throw new Error(`Timed out waiting for ${expected} tasks`);
 }
 
 describe("TodoComposer 底部操作栏", () => {
@@ -101,15 +104,63 @@ describe("TodoComposer 底部操作栏", () => {
     await unmount(root);
   });
 
-  it("右键添加 → 建任务并清空，新任务带 includeTags", async () => {
+  it("点 + 后添加 → 建任务并清空新建框，新任务带 includeTags", async () => {
     const { host, root } = await render({ includeTags: ["工作"] });
-    await act(async () => setValue(input(host) as HTMLInputElement, "写周报"));
+    await clickAndFlush(host.querySelector('[aria-label="新建任务"]'));
+    await act(async () => setValue(createInput(host) as HTMLInputElement, "写周报"));
     await clickAndFlush(host.querySelector('button[type="submit"]'));
+    await waitForTaskCount(1);
+    for (let i = 0; i < MAX_FLUSHES && createInput(host)?.value !== ""; i += 1) await flush();
     const tasks = await db.tasks.toArray();
-    expect(tasks).toHaveLength(1);
     expect(tasks[0].title).toBe("写周报");
     expect(tasks[0].tags).toEqual(["工作"]);
-    await waitForInputValue(host, "");
+    expect(createInput(host)?.value).toBe("");
+    await unmount(root);
+  });
+
+  it("默认模式输入后回车不建任务，只改搜索词", async () => {
+    const { host, root } = await render();
+    await act(async () => setValue(input(host) as HTMLInputElement, "买牛奶"));
+    await submitForm(host);
+    await flush();
+    expect(await db.tasks.count()).toBe(0);
+    expect(input(host)?.value).toBe("买牛奶");
+    await unmount(root);
+  });
+
+  it("点 + 进入新建模式，连续回车三次建出三条任务且仍在新建模式", async () => {
+    const { host, root } = await render();
+    await clickAndFlush(host.querySelector('[aria-label="新建任务"]'));
+    for (const [index, title] of ["a", "b", "c"].entries()) {
+      await act(async () => setValue(createInput(host) as HTMLInputElement, title));
+      await submitForm(host);
+      await waitForTaskCount(index + 1);
+      for (let i = 0; i < MAX_FLUSHES && createInput(host)?.value !== ""; i += 1) await flush();
+    }
+    expect((await db.tasks.toArray()).map((task) => task.title).sort()).toEqual(["a", "b", "c"]);
+    expect(createInput(host)).not.toBeNull();
+    await unmount(root);
+  });
+
+  it("有搜索词时点 + 清空搜索词且新建框为空", async () => {
+    const { host, root } = await render();
+    await act(async () => setValue(input(host) as HTMLInputElement, "旧词"));
+    await clickAndFlush(host.querySelector('[aria-label="新建任务"]'));
+    expect(createInput(host)?.value).toBe("");
+    await clickAndFlush(host.querySelector('[aria-label="退出新建"]'));
+    expect(input(host)?.value).toBe("");
+    await unmount(root);
+  });
+
+  it("新建模式按 Escape 回到搜索模式", async () => {
+    const { host, root } = await render();
+    await clickAndFlush(host.querySelector('[aria-label="新建任务"]'));
+    await act(async () => {
+      createInput(host)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(input(host)).not.toBeNull();
+    expect(createInput(host)).toBeNull();
     await unmount(root);
   });
 
@@ -145,7 +196,7 @@ describe("TodoComposer — 指按即聚焦（fastFocus）", () => {
 
   it("触摸 pointerdown 即聚焦输入框（不等 touchend 的默认聚焦链），并掐掉默认路径", async () => {
     const { host, root } = await render();
-    const input = host.querySelector('input[placeholder^="做什么"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     expect(document.activeElement).not.toBe(input);
 
     let ev: MouseEvent | null = null;
@@ -160,7 +211,7 @@ describe("TodoComposer — 指按即聚焦（fastFocus）", () => {
 
   it("鼠标 pointerdown 不拦（桌面保留原生拖选/caret 语义）", async () => {
     const { host, root } = await render();
-    const input = host.querySelector('input[placeholder^="做什么"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
 
     let ev: MouseEvent | null = null;
     await act(async () => {
@@ -173,7 +224,7 @@ describe("TodoComposer — 指按即聚焦（fastFocus）", () => {
 
   it("已聚焦的输入框再按不拦（保留原生 caret 点位）", async () => {
     const { host, root } = await render();
-    const input = host.querySelector('input[placeholder^="做什么"]') as HTMLInputElement;
+    const input = host.querySelector('input[placeholder="搜索任务…"]') as HTMLInputElement;
     input.focus();
 
     let ev: MouseEvent | null = null;
