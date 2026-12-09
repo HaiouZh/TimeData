@@ -27,6 +27,7 @@ import { useScrollRestore } from "./hooks/useScrollRestore.ts";
 import { isDesktopShell } from "./lib/desktop/shell.ts";
 import { layoutHidesBottomNav } from "./lib/navigation/navRegistry.ts";
 import { markFirstPaint } from "./lib/recovery/probe.ts";
+import { countFeatureOncePerSession, featureKeyForPath, rollFeatureUsage } from "./lib/usage/featureUsage.ts";
 import { useIsWideScreen } from "./lib/useIsWideScreen.ts";
 
 // Android 壳由 MainActivity 在原生层做唯一安全区让位（systemBars+displayCutout 的 inset padding），
@@ -50,6 +51,15 @@ export function AppShell() {
   useFavicon(location.pathname);
   // 非 iOS 路径的滚动容器只有一个，恒为活跃层，pathname 就是全局当前 location。
   const { ref: mainScrollRef, onScroll: onScrollRestore } = useScrollRestore(true, location.pathname);
+
+  // 功能计数（workbench-slim 阶段2）：启动先把昨天及更早的计数滚成上报；页面每次打开应用每页计 1 次。
+  useEffect(() => {
+    rollFeatureUsage();
+  }, []);
+  useEffect(() => {
+    const key = featureKeyForPath(location.pathname);
+    if (key) countFeatureOncePerSession(key);
+  }, [location.pathname]);
 
   // 首帧落地即记冷启动分段。放在 AppShell 而不是 main.tsx：这里跑到就说明 React 真的提交了一帧。
   useEffect(() => {

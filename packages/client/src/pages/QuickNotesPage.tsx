@@ -57,7 +57,10 @@ import {
   updateQuickNote,
 } from "../lib/quickNotes.ts";
 import { db } from "../db/index.js";
-import { readTodoDefaultDestination, useTodoDefaultDestination } from "../lib/settings/todoDefaultDestinationSetting.js";
+import {
+  readTodoDefaultDestination,
+  useTodoDefaultDestination,
+} from "../lib/settings/todoDefaultDestinationSetting.js";
 import { addTask, deleteTask } from "../lib/tasks.js";
 import { formatTime, getDateString, isValidDateString } from "../lib/time.ts";
 import { useIsWideScreen } from "../lib/useIsWideScreen.js";
@@ -78,13 +81,19 @@ import HighlightedText from "../quick-notes/HighlightedText.tsx";
 import { shouldShowJumpToLatest } from "../quick-notes/jumpToLatest.ts";
 import NoteBubble from "../quick-notes/NoteBubble.tsx";
 import ConvertTargetPicker from "../quick-notes/ConvertTargetPicker.tsx";
-import { type ConvertTarget, type QuickNoteConversion, convertQuickNoteToTask, undoQuickNoteConversion } from "../quick-notes/convertToTask.ts";
+import {
+  type ConvertTarget,
+  type QuickNoteConversion,
+  convertQuickNoteToTask,
+  undoQuickNoteConversion,
+} from "../quick-notes/convertToTask.ts";
 import QuickNoteActionMenu from "../quick-notes/QuickNoteActionMenu.tsx";
 import { revealList, scrollToLatest } from "../quick-notes/scrollToLatest.ts";
 import { searchQuickNotes } from "../quick-notes/searchQuickNotes.ts";
 import { parseSearchTerms } from "../quick-notes/searchTerms.ts";
 import { useQuickNoteTimeline } from "../quick-notes/useQuickNoteTimeline.ts";
 import { useUnsyncedQuickNoteIds } from "../quick-notes/useUnsyncedQuickNoteIds.ts";
+import { countFeature } from "../lib/usage/featureUsage.ts";
 
 const SCROLL_TRIGGER_PX = 48;
 const INPUT_MAX_HEIGHT_PX = 160;
@@ -808,6 +817,7 @@ export default function QuickNotesPage() {
     try {
       const dest = await readTodoDefaultDestination();
       const task = await addTask({ title: text, toInbox: dest === "inbox" });
+      countFeature("quicknote.saveTodo");
       setDraftText("");
       clearComposerDraft();
       focusInput();
@@ -857,6 +867,7 @@ export default function QuickNotesPage() {
     setError(null);
     try {
       const conv = await convertQuickNoteToTask(note.id, target);
+      countFeature("quicknote.convert");
       showActionToast({
         message: `已转任务 · ${conv.targetLabel}`,
         actions: [

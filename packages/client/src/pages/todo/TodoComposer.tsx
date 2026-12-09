@@ -1,10 +1,19 @@
 import { MagnifyingGlass, Plus, Tag, X } from "@phosphor-icons/react";
-import { type FormEvent, type KeyboardEvent, type MutableRefObject, type Ref, useCallback, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type MutableRefObject,
+  type Ref,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "../../components/Icon.js";
 import { KeyboardDock } from "../../components/KeyboardDock.js";
 import { focusOnPointerDown } from "../../lib/fastFocus.js";
 import { useTodoDefaultDestination } from "../../lib/settings/todoDefaultDestinationSetting.js";
 import { addTask } from "../../lib/tasks.js";
+import { countFeature } from "../../lib/usage/featureUsage.js";
 import { TagFilterPanel } from "./TagFilterPanel.js";
 
 export interface TodoComposerProps {
@@ -65,10 +74,17 @@ export function TodoComposer({
   const searching = !creating && !filterOpen && composerText.trim() !== "";
 
   function enterCreate() {
+    countFeature("todo.createMode");
     onComposerTextChange("");
     setDraft("");
     setMode("create");
     inputRef.current?.focus();
+  }
+
+  function changeSearch(value: string) {
+    // 从空到有字算发起一次搜索；逐字输入不重复计。
+    if (composerText.trim() === "" && value.trim() !== "") countFeature("todo.search");
+    onComposerTextChange(value);
   }
 
   function exitCreate() {
@@ -93,6 +109,7 @@ export function TodoComposer({
     setError(null);
     try {
       await addTask({ title, toInbox: destination === "inbox", tags: includeTags });
+      countFeature("todo.create");
     } catch (err) {
       // 失败把原文放回，但不覆盖已经开始打的新内容。
       setDraft((current) => (current === "" ? title : current));
@@ -165,7 +182,7 @@ export function TodoComposer({
                   ref={inputRef}
                   value={creating ? draft : composerText}
                   onChange={(event) =>
-                    creating ? setDraft(event.currentTarget.value) : onComposerTextChange(event.currentTarget.value)
+                    creating ? setDraft(event.currentTarget.value) : changeSearch(event.currentTarget.value)
                   }
                   onKeyDown={onInputKeyDown}
                   onPointerDown={focusOnPointerDown}

@@ -8,6 +8,6 @@
     "allowImportingTsExtensions": true
   },
   "references": [{ "path": "../shared" }],
-  "include": ["src"],
+  "include": ["src", "src/lib/usage/features.json"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/__tests__/**"]
 }
