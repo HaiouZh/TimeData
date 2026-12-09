@@ -4,6 +4,7 @@ import {
   materializeDue,
   materializeOccurrence,
   nextDueDate,
+  occurrenceId,
   type Recurrence,
   type Session,
   type Task,
@@ -18,17 +19,14 @@ import { assignProjectTints } from "./contentTint.js";
 import { getActiveSession } from "./sessions.js";
 import { occurrenceChildId } from "./tasks/occurrenceChildId.js";
 import { completionOp } from "./tasks/completionOp.js";
+import { type JumpPlan, planJumpToCurrent } from "./tasks/jumpToCurrent.js";
 import {
   buildTodoProjectGroups,
   goalLinkedTaskIds,
   projectMemberIndex,
   type TodoProjectGroup,
 } from "./tasks/goalMembership.js";
-import {
-  buildBlockedByIndex,
-  listTaskRelations,
-  removeTaskRelationsForInCurrentTransaction,
-} from "./taskRelations.js";
+import { buildBlockedByIndex, listTaskRelations, removeTaskRelationsForInCurrentTransaction } from "./taskRelations.js";
 import { localDateOf, normalizeScheduledDate, placementForTask } from "./tasks/placement.js";
 import { sortProjectMembers } from "./tasks/projectZone.js";
 import { currentDueDateString } from "./tasks/recurrence.js";
@@ -78,10 +76,7 @@ async function putTask(next: Task): Promise<Task> {
   return next;
 }
 
-async function deleteTaskAndChildrenInCurrentTransaction(
-  taskId: string,
-  reason: TaskDeleteReason,
-): Promise<void> {
+async function deleteTaskAndChildrenInCurrentTransaction(taskId: string, reason: TaskDeleteReason): Promise<void> {
   const children = await db.tasks.where("parentId").equals(taskId).toArray();
   const childReason: TaskDeleteReason = reason === "user" ? "cascade" : reason;
   const ids = [taskId, ...children.map((child) => child.id)];
@@ -422,6 +417,52 @@ export async function markOccurrenceSkipped(id: string, options: { now?: Date } 
   return next;
 }
 
+/**
+ * 重复待办「跳到本次」（workbench-slim 阶段3）：落下的发次全部标 skipped 留痕，只留最近一次 ≤ 今天的那发。
+ * 现存的 pending / 同步来的待处理发次改 skipped（update + skip op，与 markOccurrenceSkipped 同形）；
+ * 其余日期直接以 skipped 建行（不克隆子任务）；最后照常物化本次。终态与逐次跳过一致。
+ * 物化闸未开（本会话还没对过账）时拒绝：按陈旧账本跳会跳出服务器早已完成的幽灵发。
+ */
+export async function jumpRuleToCurrent(ruleId: string, options: { now?: Date } = {}): Promise<JumpPlan> {
+  if (shouldDeferMaterialization()) throw new Error("还没和服务器对过账，稍后再试");
+  const now = options.now ?? new Date();
+  const updatedAt = now.toISOString();
+  return db.transaction("rw", db.tasks, db.syncLog, async () => {
+    const rule = await db.tasks.get(ruleId);
+    if (!rule || rule.recurrence === null || (rule.parentId ?? null) !== null) throw new Error("重复规则不存在");
+    const occurrences = await db.tasks.where("ruleId").equals(ruleId).toArray();
+    const plan = planJumpToCurrent(rule, occurrences, now);
+    if (!plan) throw new Error("已经是本次");
+    const active = occurrences.find((o) => !o.done && !o.skipped);
+    const sortOrder = await nextTaskSortOrder();
+    for (const date of plan.skipDates) {
+      const id = occurrenceId(rule.id, date);
+      const existing = active?.scheduledAt?.slice(0, 10) === date ? active : ((await db.tasks.get(id)) ?? undefined);
+      if (existing) {
+        if (existing.done || existing.skipped) continue;
+        const next = TaskSchema.parse({
+          ...existing,
+          parentId: existing.parentId ?? null,
+          scheduledAt: existing.scheduledAt ?? null,
+          completedCount: existing.completedCount ?? 0,
+          completedAt: existing.completedAt ?? null,
+          tags: existing.tags ?? [],
+          skipped: true,
+          updatedAt,
+        });
+        await db.tasks.put(next);
+        await recordSyncLog("tasks", next.id, "update", updatedAt, completionOp(existing, next, updatedAt));
+        continue;
+      }
+      const skipped = TaskSchema.parse({ ...materializeOccurrence(rule, date, now, sortOrder), skipped: true });
+      await db.tasks.add(skipped);
+      await recordSyncLog("tasks", skipped.id, "create", skipped.updatedAt);
+    }
+    await materializeRuleInCurrentTransaction(rule, now);
+    return plan;
+  });
+}
+
 let materializationInFlight: Promise<void> | null = null;
 
 /** 遍历所有重复规则，对没有活跃 pending occurrence 的 rule 物化当前该做的一条到库。并发调用合并为同一个 in-flight Promise。 */
@@ -532,7 +573,13 @@ export async function toggleTaskDone(id: string, options: { now?: Date } = {}): 
           const completedAt = existingTarget.done ? null : updatedAt;
           const next = TaskSchema.parse({ ...existingTarget, done: !existingTarget.done, completedAt, updatedAt });
           await db.tasks.put(next);
-          await recordSyncLog("tasks", next.id, "update", next.updatedAt, completionOp(existingTarget, next, next.updatedAt));
+          await recordSyncLog(
+            "tasks",
+            next.id,
+            "update",
+            next.updatedAt,
+            completionOp(existingTarget, next, next.updatedAt),
+          );
           result = next;
           return;
         }
@@ -571,14 +618,23 @@ export async function toggleTaskDone(id: string, options: { now?: Date } = {}): 
     if (base.ruleId === null) return putTask(reopened);
     // 撤勾 occurrence：删同 rule 后来物化的 active 发（它是这发完成的推进产物），避免双 active。
     await db.transaction("rw", db.tasks, db.taskRelations, db.syncLog, async () => {
-      const others = (await db.tasks.where("ruleId").equals(base.ruleId as string).toArray()).filter(
-        (o) => o.id !== base.id && !o.done && !o.skipped,
-      );
+      const others = (
+        await db.tasks
+          .where("ruleId")
+          .equals(base.ruleId as string)
+          .toArray()
+      ).filter((o) => o.id !== base.id && !o.done && !o.skipped);
       for (const o of others) {
         await deleteTaskAndChildrenInCurrentTransaction(o.id, "occurrence");
       }
       await db.tasks.put(reopened);
-      await recordSyncLog("tasks", reopened.id, "update", reopened.updatedAt, completionOp(base, reopened, reopened.updatedAt));
+      await recordSyncLog(
+        "tasks",
+        reopened.id,
+        "update",
+        reopened.updatedAt,
+        completionOp(base, reopened, reopened.updatedAt),
+      );
     });
     return reopened;
   }
@@ -892,11 +948,7 @@ function localYmd(d: Date): string {
  * 键必定在 `tasksById` / `trackTitles` 里查得到。留着是防 `liveKeys` 与这两张表失同步——
  * 那时宁可显示占位，也别让「在等」区出现一条不说明原因的行。
  */
-function blockerDisplayTitle(
-  key: string,
-  tasksById: Map<string, Task>,
-  trackTitles: Map<string, string>,
-): string {
+function blockerDisplayTitle(key: string, tasksById: Map<string, Task>, trackTitles: Map<string, string>): string {
   const sep = key.indexOf(":");
   const kind = key.slice(0, sep);
   const id = key.slice(sep + 1);
@@ -1058,7 +1110,9 @@ export async function listTasks(now: Date = new Date()): Promise<TodoBuckets> {
     else buckets.completed.push(t); // pool === "completed"：所有已完成 + 耗尽重复
   }
   buckets.today.sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.sortOrder - b.sortOrder);
-  buckets.scheduled.sort((a, b) => scheduledDateKey(a, now, ruleDueKey).localeCompare(scheduledDateKey(b, now, ruleDueKey)));
+  buckets.scheduled.sort((a, b) =>
+    scheduledDateKey(a, now, ruleDueKey).localeCompare(scheduledDateKey(b, now, ruleDueKey)),
+  );
   // 水位线：下一发生日 ≤ 今天+7（本地日历，与排序键同口径）在水上，其余折叠为水下。
   const horizon = new Date(now);
   horizon.setDate(horizon.getDate() + 7);
