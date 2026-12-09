@@ -75,6 +75,8 @@ last-reviewed: 2026-09-18
 
 速记页兼「轻量捕捉入口」：底部 composer 按草稿状态切换动作，空草稿时左侧按钮打开既有搜索态、右侧按钮执行「打点」；有草稿时左侧按钮把文本存为 `tasks` 池任务（调 `addTask`，落点由 `todo.defaultDestination.v1` 决定，见 [todo](todo.md)）、右侧按钮保存速记；编辑中左侧取消、右侧保存。打点建一条普通 `time_entry`（分类来自 `punch.categoryId.v1`，见 [timeline](timeline.md) 的 `punch.ts`）；未配置或分类失效时提示用户到 `设置 → 记录偏好 → 打点分类` 选择。**这些只是现有域的现有写入路径，不新增写入通道，也不让 quick_notes 拥有时间记录/分类契约**。交互按钮统一经 Phosphor `Icon` 包装，不使用 emoji/Unicode 字符按钮；带撤销的动作反馈（`ActionToastBar`）内嵌在底部 composer 内，通用 `status` / `error` 提示仍是浮在底部的 fixed 元素（导出、复制、删除、草稿恢复走 `showStatus` 这条）。composer 的 fixed bottom 只在窄屏且底部 Tab 可见时避让移动底栏，宽屏不预留移动底栏空隙；「存为待办」提交期间用 pending guard 拦截连点，避免同一草稿生成重复任务。
 
+**已存速记转任务**（`quick-notes/convertToTask.ts`）：长按菜单「转任务…」→ `ConvertTargetPicker` 选去处（默认去处按 `todo.defaultDestination.v1`，或任一 `kind="project"` 且 active 的目标）。`convertQuickNoteToTask` 在**一个**外层 Dexie 事务里先建任务（`addTask` / `createTaskForProject`），再经 `updateQuickNote` 在速记正文末尾追加一个空行和 `→ 已转任务（<去处名>）`——去处名是「收件箱」「今天」或项目 title；不传 `occurredAt`，速记留在时间线原位，`source` / `pinned` 照旧。任一步失败两边都不落；外层事务的表集合必须是内层各函数事务的超集，缺表 Dexie 直接抛错。任务标题取正文第一个非空行。撤销 `undoQuickNoteConversion` 同样一个事务：转进项目的先 `removeGoalMember`（只删任务会在 `Goal.members` 留悬空引用），再 `deleteTask`；速记正文仍等于转换后的全文才回滚原文（返回 `restored`），已被改过或删除则只删任务（返回 `task-only`），不覆盖用户的新编辑。正在编辑同一条速记时页面拒绝撤销。重复转换不拦，每次多追加一行标记。数据结构不变：任务无备注字段、项目成员只引用 task / track，速记与任务之间没有引用关系，标记行是纯文本。
+
 ## 2. Schema / 契约（字段级）
 
 ### 2.1 `QuickNote`（`entitySchemas.ts:QuickNoteSchema`）
@@ -143,6 +145,7 @@ TrackStep 也有 `source: "user" | "agent"` 与 `sourceLabel?`，但那只是复
 | `quick-notes/useQuickNoteTimeline.ts` | 时间线 hook：最新窗口 + 向上懒加载 + 向下补差 + 日期跳转 + 按目标速记锚定窗口 |
 | `quick-notes/{searchQuickNotes,searchTerms,highlightMatches,HighlightedText}.*` | 搜索：分词 AND 子串、只读扫描、倒序 + `<mark>` 高亮；页面层负责按天分组、100 条截断与定位 |
 | `quick-notes/{NoteBubble,QuickNoteContent,QuickNoteActionMenu,NoteMeta,looksLikeMarkdown}.*` | 气泡 + 保守 Markdown 正文 + 长按菜单 + 时间/上传状态 |
+| `quick-notes/{convertToTask,ConvertTargetPicker}.*` | 已存速记转任务（§1.4）：转换 / 撤销数据层 + 去处选择器 |
 | `quick-notes/{useUnsyncedQuickNoteIds,jumpToLatest,jumpDateLabel,currentDate,dayGroups,clipboard}.*` | 上传状态 hook / 回到最新 / 菜单日期短标签 / 粘住日期条判定 / 按天折成 sticky 包含块分组 / 复制 |
 | `quick-notes/{importQuickNotes,exportQuickNotes,schema,fileDownload,deleteQuickNotesRange,deleteQuickNotesByIds}.*` | JSON 合并导入 / JSON·Markdown 导出 / `QuickNotesFileSchema` / 下载 / 范围删 / 多选批量删 |
 
@@ -157,7 +160,7 @@ TrackStep 也有 `source: "user" | "agent"` 与 `sourceLabel?`，但那只是复
 
 ### 4.3 测试
 
-**client**：`pages/QuickNotesPage.test.tsx`、`lib/quickNotes.test.ts`、`lib/quickNoteDisplay.test.ts`、`quick-notes/{clipboard,currentDate,dayGroups,deleteQuickNotesByIds,deleteQuickNotesRange,highlightMatches,HighlightedText,jumpDateLabel,jumpToLatest,looksLikeMarkdown,NoteBubble,NoteMeta,QuickNoteActionMenu,QuickNoteContent,searchQuickNotes,searchTerms,useQuickNoteTimeline,useUnsyncedQuickNoteIds}.test.{ts,tsx}`；导入导出测试与被测代码同目录（`quick-notes/importQuickNotes.test.ts`、`quick-notes/exportQuickNotes.test.ts`），覆盖 `timedata.quick-notes.backup` 校验、JSON merge 与 Markdown 导出
+**client**：`pages/QuickNotesPage.test.tsx`、`lib/quickNotes.test.ts`、`lib/quickNoteDisplay.test.ts`、`quick-notes/{clipboard,convertToTask,currentDate,dayGroups,deleteQuickNotesByIds,deleteQuickNotesRange,highlightMatches,HighlightedText,jumpDateLabel,jumpToLatest,looksLikeMarkdown,NoteBubble,NoteMeta,QuickNoteActionMenu,QuickNoteContent,searchQuickNotes,searchTerms,useQuickNoteTimeline,useUnsyncedQuickNoteIds}.test.{ts,tsx}`；导入导出测试与被测代码同目录（`quick-notes/importQuickNotes.test.ts`、`quick-notes/exportQuickNotes.test.ts`），覆盖 `timedata.quick-notes.backup` 校验、JSON merge 与 Markdown 导出
 **server**：`routes/quick-notes.test.ts`、`routes/sync.test.ts`、`sync/*.test.ts`、`db/*.test.ts`
 **shared**：`schemas.test.ts`（QuickNoteSchema 专项） ｜ **cli**：`commands/notes.test.ts` ｜ **e2e**：`__tests__/e2e/sync-roundtrip.e2e.test.ts`
 
