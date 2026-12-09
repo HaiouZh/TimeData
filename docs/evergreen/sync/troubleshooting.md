@@ -9,6 +9,10 @@ covers:
   - packages/client/src/lib/recovery/syncFailureReport.ts
   - packages/client/src/lib/recovery/syncFailureRuntime.ts
   - scripts/ios-report.mjs
+  - packages/client/src/lib/usage/featureUsage.ts
+  - packages/client/src/lib/usage/features.json
+  - scripts/usage-report.mjs
+  - scripts/usage-inventory.mjs
 contracts:
   - packages/client/src/components/SyncTimingsPanel.tsx
   - packages/client/src/components/ArbitrationBanner.tsx
@@ -70,7 +74,7 @@ last-reviewed: 2026-10-13
 
 **安卓双车道的读法**（[ADR 0038](../../adr/0038-android-sync-dual-lane.md)）：本轮只要发过第二车道，本机计时、`sync_error`、`sync_recovered` 都带 `lanes { backupFired, backupWon }`——发了几次备份、其中几次是备份先回。没有连败、但有请求被第二车道救回（`backupWon > 0`）的成功轮另攒一条 `action: "sync_lane_rescue"`（`reason` / `transport` / `totalMs` / `lanes`，10 分钟最多一条，期间被压掉的轮数记在下一条的 `suppressed`）。`transport` 记的是实际答复的车道：WebView 主路被原生救回会记成 `native-android` 或 `mixed`，不再恒记主路。判读：`sync_lane_rescue` 多而 `sync_error` 少 = 双车道在起作用；`sync_error` 里 `lanes.backupFired > 0` 且 `kind = timeout` = 两条车道一起卡，是线路级拥堵，双车道救不了。
 
-同一条上报通道还搭载几类与同步无关的客户端观测：冷启动分段 `action: "cold_start"`、调度器看门狗现场 `action: "scheduler_probe"`、一次打开的全程 `action: "open_session"`。 键盘探针会话 `action: "kbd_session"`（设置 → 数据 → 高级 · 诊断 打开后才产生，每次打开最多 20 条；字段与读法见 [design-language/invariants 第 12 条](../design-language/invariants.md)，报告走 `node scripts/kbd-report.mjs`）。它们不单独发请求，先攒在 localStorage `timedata_pending_reports`（上限 30 条），随下一次带上报的同步轮一起 POST；因此服务端 `timestamp` 是上报时刻而非发生时刻，同一秒出现多条即是一次补投。
+同一条上报通道还搭载几类与同步无关的客户端观测：冷启动分段 `action: "cold_start"`、调度器看门狗现场 `action: "scheduler_probe"`、一次打开的全程 `action: "open_session"`。 键盘探针会话 `action: "kbd_session"`（设置 → 数据 → 高级 · 诊断 打开后才产生，每次打开最多 20 条；字段与读法见 [design-language/invariants 第 12 条](../design-language/invariants.md)，报告走 `node scripts/kbd-report.mjs`）。 功能计数 `action: "feature_usage"`（workbench-slim 阶段2）：端上按「应用时区日期 → 功能键 → 次数」累计在 localStorage `timedata_feature_usage`，启动与每次计数时把今天之前的每一天合成一条上报（`detail = {v:1,id,day,b,c}`，超 1000 字符按键拆多条）后删掉本地那天；页面每次打开应用每页计 1 次，动作每次计 1 次，计数异常一律吞掉。功能登记表 `lib/usage/features.json`（键、名称、登记日、判死线 window/min、页面的路由模式）由结构闸测试 `featureRegistry.test.ts` 守：`AppRoutes` 新增页面不登记、源码里计数用了未登记的键、登记了动作键却没人计，客户端测试即红。月报 `node scripts/usage-report.mjs`（30/90 天次数、最后使用日、留 / 候删 / 数据不足），一次性盘点 `node scripts/usage-inventory.mjs`（服务端各域表近 30/90 天新建与改动），都只读生产库。它们不单独发请求，先攒在 localStorage `timedata_pending_reports`（上限 30 条），随下一次带上报的同步轮一起 POST；因此服务端 `timestamp` 是上报时刻而非发生时刻，同一秒出现多条即是一次补投。
 
 读这条通道的数据前先认三件事：
 

@@ -8,6 +8,8 @@ contracts:
   - scripts/check-test-hygiene.mjs
   - scripts/ios-report.mjs
   - scripts/kbd-report.mjs
+  - scripts/usage-report.mjs
+  - scripts/usage-inventory.mjs
 last-reviewed: 2026-09-21
 ---
 
@@ -65,6 +67,9 @@ node scripts/ios-report.mjs      # iOS 打开体验固定口径报告：M1~M4、
 node scripts/kbd-report.mjs      # 键盘探针报告：按构建·设备·平台·页面打印每次弹起收起的时间线与 dur/ff 分位数（只读生产库）
                                  # 需 TIMEDATA_PROD_SSH=<ssh 目标> TIMEDATA_PROD_DB=<生产库路径>
                                  # 可选 --days 1..90（默认 7）、--json
+node scripts/usage-report.mjs    # 功能月报：每项功能 30/90 天次数、最后使用日、留 / 候删 / 数据不足（只读生产库，可选 --days 30..365）
+node scripts/usage-inventory.mjs # 写入型功能盘点：服务端各域表近 30/90 天新建与改动条数（只读生产库）
+                                 # 两者同样需 TIMEDATA_PROD_SSH 与 TIMEDATA_PROD_DB
 ```
 
 **两档分工**：日常提交走**聚焦验证**——按路径窄测 + 命中的那几道 check，快且够用。**收工 / 合并前走 `pnpm gate`**：它串行跑 CI 同集棘轮（lint、四道静态闸、typecheck、test、e2e、三道 docs、roadmap、build），是全量门禁的唯一入口，不必再手工挨个敲。gate 本机全局互斥，同一时刻只允许一份在跑，多 worktree 撞上会自动排队（`--no-wait` 则立即退出）；锁在主仓 `.git/timedata-gate.lock/`，进程被强杀留下的残锁 60 秒后自动接管，不用手删。
