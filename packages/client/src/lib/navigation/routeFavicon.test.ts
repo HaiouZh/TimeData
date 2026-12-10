@@ -21,22 +21,21 @@ describe("faviconDataUriForPath", () => {
   });
 
   it("gives different glyphs to different modules", () => {
-    expect(faviconDataUriForPath("/todo")).not.toBe(faviconDataUriForPath("/tracks"));
-    expect(faviconDataUriForPath("/tracks")).not.toBe(faviconDataUriForPath("/goals"));
+    expect(faviconDataUriForPath("/todo")).not.toBe(faviconDataUriForPath("/goals"));
+    expect(faviconDataUriForPath("/diary")).not.toBe(faviconDataUriForPath("/goals"));
   });
 
   it("wraps the glyph in a rounded tile", () => {
-    const svg = decode(faviconDataUriForPath("/tracks"));
+    const svg = decode(faviconDataUriForPath("/goals"));
     expect(svg).toContain('rx="56"');
     expect(svg).toContain('viewBox="0 0 256 256"');
   });
 
   // ICON_PATHS 是手抄的字形常量，导航新增/改名图标时全靠人记得同步；
   // 漏了的话 faviconDataUriForPath 静默返回 null（标签页悄悄退回默认图标）。
-  it.each(MAIN_NAV_ITEMS.map((item) => [item.to, item.iconName]))(
-    "%s 的图标 %s 在 ICON_PATHS 里有命中",
-    (to, _iconName) => {
-      expect(faviconDataUriForPath(to)).not.toBeNull();
-    },
-  );
+  it.each(
+    MAIN_NAV_ITEMS.map((item) => [item.to, item.iconName]),
+  )("%s 的图标 %s 在 ICON_PATHS 里有命中", (to, _iconName) => {
+    expect(faviconDataUriForPath(to)).not.toBeNull();
+  });
 });

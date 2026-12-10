@@ -12,24 +12,14 @@ import {
 
 describe("navRegistry", () => {
   it("keeps every route unique and includes the confirmed main entries", () => {
-    expect(MAIN_NAV_ROUTES).toEqual([
-      "/quick-notes",
-      "/diary",
-      "/",
-      "/todo",
-      "/tracks",
-      "/goals",
-      "/stats/time",
-      "/settings",
-    ]);
+    expect(MAIN_NAV_ROUTES).toEqual(["/quick-notes", "/diary", "/", "/todo", "/goals", "/stats/time", "/settings"]);
     expect(new Set(MAIN_NAV_ROUTES).size).toBe(MAIN_NAV_ROUTES.length);
     expect(MAIN_NAV_ITEMS.map((item) => item.label)).toEqual([
       "记录",
       "日记",
       "时间轴",
       "待办",
-      "轨道",
-      "全貌",
+      "目标",
       "时间",
       "设置",
     ]);
@@ -40,7 +30,6 @@ describe("navRegistry", () => {
     expect(findMainNavItem("/diary")?.iconName).toBe("BookOpen");
     expect(findMainNavItem("/")?.iconName).toBe("Alarm");
     expect(findMainNavItem("/todo")?.iconName).toBe("ListChecks");
-    expect(findMainNavItem("/tracks")?.iconName).toBe("Steps");
     expect(findMainNavItem("/goals")?.iconName).toBe("Planet");
     expect(findMainNavItem("/stats/time")?.iconName).toBe("ChartLine");
     expect(findMainNavItem("/settings")?.iconName).toBe("GearSix");
@@ -64,7 +53,8 @@ describe("navRegistry", () => {
     expect(primaryRouteForPath("/stats/todo")).toBe("/stats/time");
     expect(primaryRouteForPath("/entries/new")).toBe("/");
     expect(primaryRouteForPath("/entries/entry-1/edit")).toBe("/");
-    expect(primaryRouteForPath("/tracks/track-1")).toBe("/tracks");
+    expect(primaryRouteForPath("/tracks/track-1")).toBe("/goals");
+    expect(primaryRouteForPath("/overview")).toBe("/goals");
     expect(primaryRouteForPath("/goals/goal-1")).toBe("/goals");
     expect(primaryRouteForPath("/settings/nav")).toBe("/settings");
     expect(primaryRouteForPath("/stats")).toBe("/stats/time");
@@ -84,9 +74,7 @@ describe("navRegistry", () => {
 const appRoutesPath = fileURLToPath(new URL("../../components/app-shell/AppRoutes.tsx", import.meta.url));
 const appRoutesSource = readFileSync(appRoutesPath, "utf8");
 
-const registeredPaths = new Set(
-  [...appRoutesSource.matchAll(/\bpath="([^"]+)"/g)].map((match) => match[1]),
-);
+const registeredPaths = new Set([...appRoutesSource.matchAll(/\bpath="([^"]+)"/g)].map((match) => match[1]));
 
 describe("主导航路由注册表", () => {
   it("MAIN_NAV_ROUTES 每一条都在 AppRoutes.tsx 注册了 <Route>", () => {

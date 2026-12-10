@@ -1,26 +1,7 @@
-import {
-  Alarm,
-  BookOpen,
-  ChartLine,
-  DotsThree,
-  GearSix,
-  ListChecks,
-  NotePencil,
-  Planet,
-  Steps,
-} from "@phosphor-icons/react";
+import { Alarm, BookOpen, ChartLine, DotsThree, GearSix, ListChecks, NotePencil, Planet } from "@phosphor-icons/react";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 
-export const MAIN_NAV_ROUTES = [
-  "/quick-notes",
-  "/diary",
-  "/",
-  "/todo",
-  "/tracks",
-  "/goals",
-  "/stats/time",
-  "/settings",
-] as const;
+export const MAIN_NAV_ROUTES = ["/quick-notes", "/diary", "/", "/todo", "/goals", "/stats/time", "/settings"] as const;
 
 export type MainNavRoute = (typeof MAIN_NAV_ROUTES)[number];
 
@@ -81,17 +62,9 @@ export const MAIN_NAV_ITEMS: readonly MainNavItem[] = [
     defaultDesktopPlacement: "primary",
   },
   {
-    to: "/tracks",
-    label: "轨道",
-    ariaLabel: "轨道",
-    icon: Steps,
-    iconName: "Steps",
-    defaultDesktopPlacement: "primary",
-  },
-  {
     to: "/goals",
-    label: "全貌",
-    ariaLabel: "全貌",
+    label: "目标",
+    ariaLabel: "目标",
     icon: Planet,
     iconName: "Planet",
     defaultDesktopPlacement: "primary",
@@ -135,7 +108,9 @@ export function primaryRouteForPath(pathname: string): MainNavRoute {
   if (pathname === "/quick-notes") return "/quick-notes";
   if (pathname === "/diary" || pathname.startsWith("/diary/")) return "/diary";
   if (pathname === "/todo") return "/todo";
-  if (pathname === "/tracks" || pathname.startsWith("/tracks/")) return "/tracks";
+  // 轨道、全貌天空藏起来后（workbench-slim 阶段5）没有自己的入口，深链进去时高亮归「目标」。
+  if (pathname === "/tracks" || pathname.startsWith("/tracks/")) return "/goals";
+  if (pathname === "/overview") return "/goals";
   if (pathname === "/goals" || pathname.startsWith("/goals/")) return "/goals";
   if (pathname === "/stats/time") return "/stats/time";
   if (pathname === "/stats/todo") return "/stats/time"; // 待办统计从「时间」入口进,高亮归它

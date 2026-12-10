@@ -31,7 +31,6 @@ describe("navVisibleTabsSetting", () => {
       { to: "/diary", hidden: true },
       { to: "/todo", hidden: false },
       { to: "/", hidden: true },
-      { to: "/tracks", hidden: true },
       { to: "/goals", hidden: true },
       { to: "/stats/time", hidden: true },
     ]);
@@ -43,7 +42,6 @@ describe("navVisibleTabsSetting", () => {
       { to: "/diary", hidden: true },
       { to: "/", hidden: false },
       { to: "/todo", hidden: false },
-      { to: "/tracks", hidden: true },
       { to: "/goals", hidden: true },
       { to: "/stats/time", hidden: true },
     ]);
@@ -55,7 +53,6 @@ describe("navVisibleTabsSetting", () => {
       { to: "/diary", hidden: true },
       { to: "/", hidden: false },
       { to: "/todo", hidden: true },
-      { to: "/tracks", hidden: true },
       { to: "/goals", hidden: true },
       { to: "/stats/time", hidden: false },
     ]);
@@ -73,9 +70,7 @@ describe("navVisibleTabsSetting", () => {
   it("treats non-boolean hidden values as visible (strict === true)", () => {
     const todoEntry = { to: "/todo" as const, hidden: false };
     expect(sanitizeTabOrder([{ to: "/todo", hidden: 1 }]).find((item) => item.to === "/todo")).toEqual(todoEntry);
-    expect(sanitizeTabOrder([{ to: "/todo", hidden: "true" }]).find((item) => item.to === "/todo")).toEqual(
-      todoEntry,
-    );
+    expect(sanitizeTabOrder([{ to: "/todo", hidden: "true" }]).find((item) => item.to === "/todo")).toEqual(todoEntry);
   });
 
   it("persists order and hidden flags and writes a settings syncLog", async () => {
@@ -89,7 +84,6 @@ describe("navVisibleTabsSetting", () => {
       { to: "/diary", hidden: true },
       { to: "/", hidden: false },
       { to: "/todo", hidden: true },
-      { to: "/tracks", hidden: true },
       { to: "/goals", hidden: true },
       { to: "/stats/time", hidden: true },
     ]);

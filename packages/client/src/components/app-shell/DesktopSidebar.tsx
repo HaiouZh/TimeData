@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useOffsiteBackupAlert } from "../../contexts/OffsiteBackupContext.js";
-import { useTrackAttentionBadge } from "../../contexts/TrackAttentionContext.js";
-import { MORE_NAV_ITEM, findMainNavItem, primaryRouteForPath, type MainNavItem } from "../../lib/navigation/navRegistry.js";
+import {
+  MORE_NAV_ITEM,
+  findMainNavItem,
+  primaryRouteForPath,
+  type MainNavItem,
+} from "../../lib/navigation/navRegistry.js";
 import { useDesktopSidebarConfig } from "../../lib/settings/desktopSidebarSetting.js";
 import { Icon } from "../Icon.js";
 import { NavAlertDot, NavBadge } from "./NavBadge.js";
@@ -46,7 +50,6 @@ export function DesktopSidebar() {
   const location = useLocation();
   const activeRoute = primaryRouteForPath(location.pathname);
   const config = useDesktopSidebarConfig();
-  const attentionCount = useTrackAttentionBadge();
   const settingsAlert = useOffsiteBackupAlert();
 
   const { primaryItems, moreItems } = useMemo(() => {
@@ -72,7 +75,6 @@ export function DesktopSidebar() {
             key={item.to}
             item={item}
             activeRoute={activeRoute}
-            badge={item.to === "/tracks" ? attentionCount : 0}
             alert={item.to === "/settings" && settingsAlert}
           />
         ))}

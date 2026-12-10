@@ -1,7 +1,6 @@
 import { NavLink } from "react-router";
 import { BOTTOM_NAV_HEIGHT_PX, useBottomNav } from "../../contexts/BottomNavContext.js";
 import { useOffsiteBackupAlert } from "../../contexts/OffsiteBackupContext.js";
-import { useTrackAttentionBadge } from "../../contexts/TrackAttentionContext.js";
 import { findMainNavItem, type MainNavItem, type MainNavRoute } from "../../lib/navigation/navRegistry.js";
 import { useVisibleTabs } from "../../lib/settings/navVisibleTabsSetting.js";
 import { Icon } from "../Icon.js";
@@ -34,7 +33,6 @@ function MobileIconLink({ item, badge = 0, alert = false }: { item: MainNavItem;
 
 export function MobileBottomNav() {
   const { hidden } = useBottomNav();
-  const attentionCount = useTrackAttentionBadge();
   const settingsAlert = useOffsiteBackupAlert();
   const visibleTabs = useVisibleTabs();
   const routes = [...visibleTabs, "/settings"] as MainNavRoute[];
@@ -58,12 +56,7 @@ export function MobileBottomNav() {
       }}
     >
       {items.map((item) => (
-        <MobileIconLink
-          key={item.to}
-          item={item}
-          badge={item.to === "/tracks" ? attentionCount : 0}
-          alert={item.to === "/settings" && settingsAlert}
-        />
+        <MobileIconLink key={item.to} item={item} alert={item.to === "/settings" && settingsAlert} />
       ))}
     </nav>
   );

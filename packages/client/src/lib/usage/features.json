@@ -56,12 +56,20 @@
     "route": "/tracks/:id"
   },
   {
-    "key": "page.overview",
-    "label": "全貌",
-    "since": "2026-12-09",
+    "key": "page.goals",
+    "label": "目标",
+    "since": "2026-12-10",
     "window": 90,
     "min": 3,
     "route": "/goals"
+  },
+  {
+    "key": "page.overview",
+    "label": "全貌天空（已藏）",
+    "since": "2026-12-09",
+    "window": 90,
+    "min": 3,
+    "route": "/overview"
   },
   {
     "key": "page.goalsManage",
@@ -296,5 +304,26 @@
     "since": "2026-12-09",
     "window": 90,
     "min": 1
+  },
+  {
+    "key": "goals.create",
+    "label": "目标页新建目标",
+    "since": "2026-12-10",
+    "window": 90,
+    "min": 1
+  },
+  {
+    "key": "goals.addStep",
+    "label": "目标页拆一步",
+    "since": "2026-12-10",
+    "window": 30,
+    "min": 3
+  },
+  {
+    "key": "todo.goalNextStep",
+    "label": "待办顶部点「目标下一步」",
+    "since": "2026-12-10",
+    "window": 30,
+    "min": 3
   }
 ]

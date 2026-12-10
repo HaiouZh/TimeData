@@ -12,7 +12,6 @@ const defaultItems = [
   { to: "/diary", placement: "primary" },
   { to: "/", placement: "primary" },
   { to: "/todo", placement: "primary" },
-  { to: "/tracks", placement: "primary" },
   { to: "/goals", placement: "primary" },
   { to: "/stats/time", placement: "primary" },
   { to: "/settings", placement: "primary" },
@@ -29,19 +28,20 @@ describe("desktopSidebarSetting", () => {
     expect(
       sanitizeDesktopSidebarConfig({
         items: [
-          { to: "/tracks", placement: "more" },
+          { to: "/todo", placement: "more" },
           { to: "/bogus", placement: "primary" },
+          // 藏起来的轨道（workbench-slim 阶段5）：存量配置里的这一项按未知路由丢掉
           { to: "/tracks", placement: "primary" },
+          { to: "/todo", placement: "primary" },
           { to: "/goals", placement: "nope" },
         ],
       }),
     ).toEqual([
-      { to: "/tracks", placement: "more" },
+      { to: "/todo", placement: "more" },
       { to: "/goals", placement: "primary" },
       { to: "/quick-notes", placement: "primary" },
       { to: "/diary", placement: "primary" },
       { to: "/", placement: "primary" },
-      { to: "/todo", placement: "primary" },
       { to: "/stats/time", placement: "primary" },
       { to: "/settings", placement: "primary" },
     ]);
@@ -54,17 +54,16 @@ describe("desktopSidebarSetting", () => {
 
   it("persists config and writes a settings syncLog", async () => {
     await setDesktopSidebarConfig([
-      { to: "/tracks", placement: "primary" },
+      { to: "/todo", placement: "primary" },
       { to: "/goals", placement: "more" },
     ]);
 
     await expect(readDesktopSidebarConfig()).resolves.toEqual([
-      { to: "/tracks", placement: "primary" },
+      { to: "/todo", placement: "primary" },
       { to: "/goals", placement: "more" },
       { to: "/quick-notes", placement: "primary" },
       { to: "/diary", placement: "primary" },
       { to: "/", placement: "primary" },
-      { to: "/todo", placement: "primary" },
       { to: "/stats/time", placement: "primary" },
       { to: "/settings", placement: "primary" },
     ]);

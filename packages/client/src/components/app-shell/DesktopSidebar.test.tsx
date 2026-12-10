@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OffsiteBackupContext } from "../../contexts/OffsiteBackupContext.js";
-import { TrackAttentionContext } from "../../contexts/TrackAttentionContext.js";
 import { DESKTOP_NAV_DEFAULT_ITEMS } from "../../lib/navigation/navRegistry.js";
 import { click, renderDom, unmount } from "../../test/domHarness.js";
 import { DesktopSidebar } from "./DesktopSidebar.js";
@@ -26,9 +25,7 @@ vi.mock("../../lib/settings/desktopSidebarSetting.ts", async (importOriginal) =>
 });
 
 async function renderSidebar(initialPath = "/todo") {
-  return renderDom(
-    createElement(MemoryRouter, { initialEntries: [initialPath] }, createElement(DesktopSidebar)),
-  );
+  return renderDom(createElement(MemoryRouter, { initialEntries: [initialPath] }, createElement(DesktopSidebar)));
 }
 
 describe("DesktopSidebar", () => {
@@ -55,27 +52,17 @@ describe("DesktopSidebar", () => {
     await unmount(root);
   });
 
-  it("shows an attention badge on the tracks tab and nowhere else", async () => {
-    const { host, root } = await renderDom(
-      createElement(
-        MemoryRouter,
-        { initialEntries: ["/todo"] },
-        createElement(TrackAttentionContext.Provider, { value: 3 }, createElement(DesktopSidebar)),
-      ),
-    );
-    const tracksLink = host.querySelector('a[href="/tracks"]');
-    expect(tracksLink?.querySelector('[data-testid="nav-badge"]')?.textContent).toBe("3");
-    expect(host.querySelector('a[href="/todo"] [data-testid="nav-badge"]')).toBeNull();
-    await unmount(root);
-  });
-
   it("冷备异常时只在「设置」上亮红点；设置收进「更多」时红点冒到「更多」按钮", async () => {
     const renderWithAlert = () =>
       renderDom(
         createElement(
           MemoryRouter,
           { initialEntries: ["/todo"] },
-          createElement(OffsiteBackupContext.Provider, { value: { verdict: "failed" as const, reason: "rsync 超时", last: null, recent: [] } }, createElement(DesktopSidebar)),
+          createElement(
+            OffsiteBackupContext.Provider,
+            { value: { verdict: "failed" as const, reason: "rsync 超时", last: null, recent: [] } },
+            createElement(DesktopSidebar),
+          ),
         ),
       );
     const first = await renderWithAlert();

@@ -46,6 +46,7 @@ import { Icon } from "../components/Icon.js";
 import SyncTimingsPanel from "../components/SyncTimingsPanel.js";
 import { StatusBanner } from "../components/ui/StatusBanner.js";
 import { SettingsRow, SettingsSection } from "./settings/components/SettingsRows.js";
+import { TRACKS_HIDDEN } from "../lib/hiddenFeatures.js";
 
 type ServerConnectionColor = "green" | "gray" | "red" | "yellow";
 
@@ -195,9 +196,7 @@ function ServerStatusCard() {
             )}
             {lastResult?.pushIssues && <SyncIssueList issues={lastResult.pushIssues} />}
             <PendingArbitrationBanner rows={pendingArbitrations ?? []} />
-            {conflicts.length > 0 && (
-              <p className="text-warn">发现 {conflicts.length} 条冲突，请到数据设置处理。</p>
-            )}
+            {conflicts.length > 0 && <p className="text-warn">发现 {conflicts.length} 条冲突，请到数据设置处理。</p>}
             {error && <p className="text-danger">{error}</p>}
             <ClockSkewWarning />
             <SyncTimingsPanel />
@@ -396,12 +395,14 @@ export default function SettingsPage() {
           title="记录偏好"
           subtitle="待办默认落点、打点分类、睡眠分类"
         />
-        <SettingsRow
-          to="/settings/tracks"
-          icon={<Icon icon={Signpost} size={20} />}
-          title="轨道看板信号"
-          subtitle="配置进入轨道列表聚合的步骤标签"
-        />
+        {!TRACKS_HIDDEN && (
+          <SettingsRow
+            to="/settings/tracks"
+            icon={<Icon icon={Signpost} size={20} />}
+            title="轨道看板信号"
+            subtitle="配置进入轨道列表聚合的步骤标签"
+          />
+        )}
         <SettingsRow
           to="/settings/todo-gravity"
           icon={<Icon icon={Cards} size={20} />}
