@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, resetDb } from "../../test/dbReset.js";
 import { click, renderDom, unmount } from "../../test/domHarness.js";
 import GoalBoardPage from "./GoalBoardPage.js";
@@ -124,6 +124,31 @@ describe("GoalBoardPage", () => {
       () => host.querySelector('section[aria-label="目标 旧目标"]') !== null,
       () => host.innerHTML,
     );
+  });
+
+  it("深链只滚一次：之后在页面上拆步骤（数据刷新）不再把视图拽回那张卡", async () => {
+    await seedGoal("g1", "要定位的");
+    await seedGoal("g2", "另一个");
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const { host, root } = await renderDom(
+        createElement(MemoryRouter, { initialEntries: ["/goals?goal=g1"] }, createElement(GoalBoardPage)),
+      );
+      mountedRoot = root;
+      await waitFor(
+        () => scroll.mock.calls.length > 0,
+        () => host.textContent ?? "",
+      );
+      await typeAndEnter(inputByLabel(host, "给目标 另一个 拆一步"), "新步骤");
+      await waitFor(
+        () => host.textContent?.includes("新步骤") ?? false,
+        () => host.textContent ?? "",
+      );
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it("深链指向不存在的目标：页面照常渲染", async () => {

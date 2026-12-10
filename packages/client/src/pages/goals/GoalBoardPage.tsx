@@ -50,7 +50,7 @@ function EnterInput({
       placeholder={placeholder}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => void onKeyDown(event)}
-      className="min-w-0 w-full rounded-ctl bg-surface-hover px-2 py-1.5 td-text-label text-ink outline-none placeholder:text-ink-3"
+      className="min-w-0 w-full rounded-ctl bg-surface-hover px-2 py-1.5 text-ink outline-none placeholder:text-ink-3"
     />
   );
 }
@@ -58,7 +58,7 @@ function EnterInput({
 async function loadCards(): Promise<{ active: GoalCard[]; archived: Goal[] }> {
   // 裸行读：老行可能缺 status / members 默认值（同项目区的读法，见 project-zone.md §2）。
   const goals = ((await db.goals.toArray()) as Goal[]).filter((g) => g.kind === "project");
-  goals.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  goals.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   const taskIds = goals.flatMap((g) => (g.members ?? []).filter((m) => m.kind === "task").map((m) => m.id));
   const rows = await db.tasks.bulkGet(taskIds);
   const byId = new Map<string, Task>();
@@ -91,9 +91,14 @@ export default function GoalBoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
+  // 每个深链只滚一次：data 随每次勾选 / 拆步刷新，跟着它滚会让用户在别的卡上操作时被拽回去。
+  const scrolledForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusId || !data) return;
-    cardRefs.current.get(focusId)?.scrollIntoView?.({ block: "center" });
+    if (!focusId || !data || scrolledForRef.current === focusId) return;
+    const card = cardRefs.current.get(focusId);
+    if (!card) return;
+    scrolledForRef.current = focusId;
+    card.scrollIntoView?.({ block: "center" });
   }, [focusId, data]);
 
   async function guard(fn: () => Promise<unknown>): Promise<void> {

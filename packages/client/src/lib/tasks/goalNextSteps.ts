@@ -29,7 +29,7 @@ export function goalNextSteps(
   const grouped = new Set(projects.map((group) => group.goalId));
   const empty = goals
     .filter((g) => g.kind === "project" && (g.status ?? "active") === "active" && !grouped.has(g.id))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))
     .map((g): GoalNextStep => ({ goalId: g.id, goalTitle: g.title, next: null, stale: false }));
   const withSteps = projects.map((group) => {
     const next = group.tasks[0] ?? null;
