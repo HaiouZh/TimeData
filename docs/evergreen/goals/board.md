@@ -22,7 +22,7 @@ last-reviewed: 2026-12-10
 
 - **上游**：只读写 `Goal(kind="project")` 与它的 `members`，不另立数据。拆一步走 `createTaskForProject`，与项目区组内新建同一条写入路径（任务进收件箱位、同事务挂成员）。
 - **下游**：拆出的步骤就是普通项目成员，照常出现在待办页项目区、参与 roll-up 与同步。
-- **邻居**：[project-zone](../project-zone.md) 产出 `buckets.projects`，「目标下一步」直接消费它；[usage-counting](../commands-and-testing.md) 的登记表收 `page.goals`、`goals.create`、`goals.addStep`、`todo.goalNextStep`。
+- **邻居**：[project-zone](../project-zone.md) 产出 `buckets.projects`，「目标下一步」直接消费它；功能计数登记表（[commands-and-testing](../development/commands-and-testing.md)）收 `page.goals`、`goals.create`、`goals.addStep`、`todo.goalNextStep`。
 
 ## 1. 目标页 `/goals`
 
@@ -39,6 +39,8 @@ last-reviewed: 2026-12-10
 - 「一周没动」：有未完成步骤、近 7 天（`GOAL_STALE_DAYS`）没完成过成员、未完成成员也都没改过。零步骤的项目不标。
 - 输入是全量 `buckets.projects`，**不随待办筛选裁剪**——筛选是找任务，不该让目标从推力里消失。
 - 没有进行中项目时整块不渲染。点步骤开任务详情，点项目名或「还没拆下一步」去目标页对应卡。
+
+<a id="goals-board-s3"></a>
 
 ## 3. 被藏的入口
 
