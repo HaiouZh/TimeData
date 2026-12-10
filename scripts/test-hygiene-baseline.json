@@ -112,6 +112,7 @@
   "dirty-in-clean-bucket:pages/diary/review/DiaryReviewPage.narrow.test.tsx",
   "dirty-in-clean-bucket:pages/diary/review/DiaryReviewPage.test.tsx",
   "dirty-in-clean-bucket:pages/goals/GoalAddMemberSheet.test.tsx",
+  "dirty-in-clean-bucket:pages/goals/GoalBoardPage.test.tsx",
   "dirty-in-clean-bucket:pages/goals/GoalCandidateList.test.tsx",
   "dirty-in-clean-bucket:pages/goals/GoalDetailPage.layoutPinsLoading.test.tsx",
   "dirty-in-clean-bucket:pages/goals/GoalDetailPage.test.tsx",

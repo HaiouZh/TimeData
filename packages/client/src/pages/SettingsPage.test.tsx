@@ -210,7 +210,8 @@ describe("SettingsPage", () => {
     expect(html).toContain('href="/settings/categories"');
     expect(html).toContain('href="/settings/more"');
     expect(html).toContain('href="/settings/nav"');
-    expect(html).toContain('href="/settings/tracks"');
+    // 轨道藏起来了（workbench-slim 阶段5），它的设置入口一起藏
+    expect(html).not.toContain('href="/settings/tracks"');
     expect(html).toContain('href="/settings/data"');
     expect(html).toContain('href="/settings/admin-insights"');
     expect(html).toContain("水位线与翻牌");

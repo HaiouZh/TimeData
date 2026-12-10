@@ -4,7 +4,7 @@ import { getSetting, setSetting, useSettingLoad } from "./index.js";
 export const NAV_VISIBLE_TABS_KEY = "nav.visibleTabs.v1";
 // 顺序 = 底栏与设置页勾选列表的展示顺序，须与 navRegistry 的 MAIN_NAV_ITEMS 一致
 // （/settings 不可隐藏，故不在此列）。漏一条 = 该模块在手机底栏与「导航」设置里彻底消失。
-export const CONFIGURABLE_TABS = ["/quick-notes", "/diary", "/", "/todo", "/tracks", "/goals", "/stats/time"] as const;
+export const CONFIGURABLE_TABS = ["/quick-notes", "/diary", "/", "/todo", "/goals", "/stats/time"] as const;
 
 export type ConfigurableTab = (typeof CONFIGURABLE_TABS)[number];
 
@@ -122,9 +122,7 @@ export function useTabOrder(): NavTabConfig[] {
 // —— 派生便捷 API：语义与旧版一致（底栏 / 更多页消费）——
 
 export async function readVisibleTabs(): Promise<ConfigurableTab[]> {
-  return (await readTabOrder())
-    .filter((item) => !item.hidden)
-    .map((item) => item.to);
+  return (await readTabOrder()).filter((item) => !item.hidden).map((item) => item.to);
 }
 
 export function useVisibleTabs(): ConfigurableTab[] {

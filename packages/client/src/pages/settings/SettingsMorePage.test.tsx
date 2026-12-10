@@ -27,8 +27,9 @@ describe("SettingsMorePage", () => {
   it("lists routes excluded from the mobile bottom bar", async () => {
     const { host, root } = await renderPage();
 
-    expect(host.querySelector('a[href="/tracks"]')?.textContent).toContain("轨道");
-    expect(host.querySelector('a[href="/goals"]')?.textContent).toContain("全貌");
+    expect(host.querySelector('a[href="/goals"]')?.textContent).toContain("目标");
+    // 轨道藏起来了（workbench-slim 阶段5），「更多功能」里也不承接
+    expect(host.querySelector('a[href="/tracks"]')).toBeNull();
     expect(host.querySelector('a[href="/stats/time"]')?.textContent).toContain("时间统计");
     expect(host.querySelector('a[href="/todo"]')).toBeNull();
     expect(host.querySelector('a[href="/settings"]')).not.toBeNull();

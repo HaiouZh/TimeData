@@ -120,15 +120,17 @@ async function waitForDesktopConfig(predicate: (items: { to: string; placement: 
 describe("SettingsNavPage", () => {
   it("toggles a tab off and persists", async () => {
     const { host, root } = await renderPage();
-    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 轨道"]'));
-    await waitForTabs((tabs) => tabs.includes("/stats/time") && !tabs.includes("/tracks"));
+    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 目标"]'));
+    await waitForTabs((tabs) => tabs.includes("/stats/time") && !tabs.includes("/goals"));
     await unmount(root);
   });
 
-  it("offers 轨道, 全貌 and 时间 as separate toggles, not 统计", async () => {
+  it("offers 目标 and 时间 as separate toggles, not 统计 / 轨道 / 全貌", async () => {
     const { host, root } = await renderPage();
-    expect(host.querySelector('[role="switch"][aria-label="显示 轨道"]')).not.toBeNull();
-    expect(host.querySelector('[role="switch"][aria-label="显示 全貌"]')).not.toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="显示 目标"]')).not.toBeNull();
+    // 轨道、全貌天空藏起来了（workbench-slim 阶段5），不进可配置入口
+    expect(host.querySelector('[role="switch"][aria-label="显示 轨道"]')).toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="显示 全貌"]')).toBeNull();
     expect(host.querySelector('[role="switch"][aria-label="显示 时间"]')).not.toBeNull();
     expect(host.querySelector('[role="switch"][aria-label="显示 统计"]')).toBeNull();
     await unmount(root);
@@ -171,7 +173,7 @@ describe("SettingsNavPage", () => {
     expect(host.querySelector('[aria-label="拖动 记录"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="拖动 待办"]')).not.toBeNull();
     // 全部 7 行都有手柄（含隐藏行：留在原位、可拖占位）
-    expect(host.querySelector('[aria-label="拖动 轨道"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="拖动 目标"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="拖动 时间"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="上移 记录"]')).toBeNull();
     expect(host.querySelector('button[aria-label="下移 记录"]')).toBeNull();
@@ -180,24 +182,24 @@ describe("SettingsNavPage", () => {
 
   it("keeps a disabled tab in place with its switch off", async () => {
     const { host, root } = await renderPage();
-    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 轨道"]'));
-    await waitForTabOrder((order) => order.find((item) => item.to === "/tracks")?.hidden === true);
+    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 目标"]'));
+    await waitForTabOrder((order) => order.find((item) => item.to === "/goals")?.hidden === true);
     const order = await readTabOrder();
     // 位置不变（规范位 4），行仍在列表且可拖
-    expect(order.findIndex((item) => item.to === "/tracks")).toBe(4);
-    expect(host.querySelector('[aria-label="拖动 轨道"]')).not.toBeNull();
+    expect(order.findIndex((item) => item.to === "/goals")).toBe(4);
+    expect(host.querySelector('[aria-label="拖动 目标"]')).not.toBeNull();
     await unmount(root);
   });
 
   it("reopens a tab in its original position", async () => {
     const { host, root } = await renderPage();
-    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 轨道"]'));
-    await waitForTabOrder((order) => order.find((item) => item.to === "/tracks")?.hidden === true);
-    await waitForSwitchChecked(host, '[role="switch"][aria-label="显示 轨道"]', false);
-    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 轨道"]'));
-    await waitForTabOrder((order) => order.find((item) => item.to === "/tracks")?.hidden === false);
+    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 目标"]'));
+    await waitForTabOrder((order) => order.find((item) => item.to === "/goals")?.hidden === true);
+    await waitForSwitchChecked(host, '[role="switch"][aria-label="显示 目标"]', false);
+    await clickAndFlushSettings(host.querySelector('[role="switch"][aria-label="显示 目标"]'));
+    await waitForTabOrder((order) => order.find((item) => item.to === "/goals")?.hidden === false);
     const order = await readTabOrder();
-    expect(order.findIndex((item) => item.to === "/tracks")).toBe(4);
+    expect(order.findIndex((item) => item.to === "/goals")).toBe(4);
     await unmount(root);
   });
 
@@ -244,8 +246,8 @@ describe("SettingsNavPage", () => {
   it("moves a desktop sidebar item into more and persists placement", async () => {
     const { host, root } = await renderPage();
 
-    await clickAndFlushSettings(host.querySelector('button[aria-label="收进更多 轨道"]'));
-    await waitForDesktopConfig((items) => items.find((item) => item.to === "/tracks")?.placement === "more");
+    await clickAndFlushSettings(host.querySelector('button[aria-label="收进更多 目标"]'));
+    await waitForDesktopConfig((items) => items.find((item) => item.to === "/goals")?.placement === "more");
 
     await unmount(root);
   });
@@ -253,8 +255,8 @@ describe("SettingsNavPage", () => {
   it("restores default desktop sidebar config", async () => {
     const { host, root } = await renderPage();
 
-    await clickAndFlushSettings(host.querySelector('button[aria-label="收进更多 轨道"]'));
-    await waitForDesktopConfig((items) => items.find((item) => item.to === "/tracks")?.placement === "more");
+    await clickAndFlushSettings(host.querySelector('button[aria-label="收进更多 目标"]'));
+    await waitForDesktopConfig((items) => items.find((item) => item.to === "/goals")?.placement === "more");
 
     await clickAndFlushSettings(host.querySelector('button[aria-label="恢复桌面侧栏默认"]'));
     await waitForDesktopConfig((items) => items.every((item) => item.placement === "primary"));

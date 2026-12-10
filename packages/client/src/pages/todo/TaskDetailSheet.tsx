@@ -39,6 +39,7 @@ import { InlineChildren } from "./InlineChildren.js";
 import { RecurrencePresetSheet } from "./RecurrencePresetSheet.js";
 import { TaskWaitingRow } from "./TaskWaitingRow.js";
 import { useTaskChildren } from "./useTaskChildren.js";
+import { TRACKS_HIDDEN } from "../../lib/hiddenFeatures.js";
 
 interface TaskDetailSheetProps {
   id: string | null;
@@ -188,7 +189,11 @@ export function TaskDetailSheet({ id, onClose, onTagsChange, onTimeChanged }: Ta
   // 可见性：排除重复任务、已完成任务（design §四的升格边界）；阶段3 起子任务同样可升格。
   // ruleId 非空 = occurrence，它自身的 recurrence 恒为 null（带 recurrence 的是模板），
   // 故「重复任务不给升格」必须单独判 ruleId——只看 recurrence 的话 pending occurrence 三项全过、照样露入口。
-  const canPromoteToTrack = task ? task.recurrence === null && (task.ruleId ?? null) === null && !task.done : false;
+  const canPromoteToTrack = TRACKS_HIDDEN
+    ? false
+    : task
+      ? task.recurrence === null && (task.ruleId ?? null) === null && !task.done
+      : false;
   // 升格是「先查后建」跨一次异步 DB 读的 check-then-act：无守卫时双击会各读到「未挂轨道」、各建一条。
   // ref 而非 state 才守得住——同一拍内派发的两次 click 共享同一份渲染闭包，state 还没回填。
   // state 只负责把按钮置灰（给出「点上了」的反馈，本身也是防连点的第一道）。

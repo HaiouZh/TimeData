@@ -55,7 +55,10 @@ afterEach(() => {
  * 多选态下行点击是勾选、其余区块 inert，页面内部开不出抽屉。
  */
 let driveSearchParams: ((next: Record<string, string>) => void) | null = null;
+// 藏起来的轨道入口（workbench-slim 阶段5，见 lib/hiddenFeatures.ts）代码还留着，本文件照旧测它：开关 mock 成放回。
+vi.mock("../lib/hiddenFeatures.js", () => ({ TRACKS_HIDDEN: false }));
 let currentPathname = "/";
+let currentSearch = "";
 function SearchParamDriver() {
   const [, setSearchParams] = useSearchParams();
   driveSearchParams = (next) => setSearchParams(new URLSearchParams(next));
@@ -64,6 +67,7 @@ function SearchParamDriver() {
 
 function LocationDriver() {
   currentPathname = useLocation().pathname;
+  currentSearch = useLocation().search;
   return null;
 }
 
@@ -409,6 +413,33 @@ describe("TodoPage", () => {
   function sectionOrder(host: HTMLElement): string[] {
     return [...host.querySelectorAll("[data-section]")].map((el) => el.getAttribute("data-section") ?? "");
   }
+
+  it("顶部「目标下一步」：每个进行中项目露出排第一的未完成步骤，没拆的提示还没拆、归档的不出现", async () => {
+    const step = await addTask({ title: "写第一期脚本", toInbox: true });
+    const now = "2026-06-28T09:00:00.000Z";
+    const project = (
+      id: string,
+      title: string,
+      status: "active" | "archived",
+      members: { kind: "task"; id: string }[],
+    ) =>
+      db.goals.add({ id, title, kind: "project", status, members, prerequisites: [], createdAt: now, updatedAt: now });
+    await project("g-video", "B站科普", "active", [{ kind: "task", id: step.id }]);
+    await project("g-empty", "笔记库", "active", []);
+    await project("g-old", "旧目标", "archived", []);
+    const { host, root } = await renderPage();
+    await waitForCondition(
+      () => host.querySelector('section[aria-label="目标下一步"]')?.textContent?.includes("写第一期脚本") ?? false,
+      "目标下一步露出第一步",
+      settle,
+    );
+    const block = host.querySelector('section[aria-label="目标下一步"]')?.textContent ?? "";
+    expect(block).toContain("B站科普");
+    expect(block).toContain("笔记库");
+    expect(block).toContain("还没拆下一步");
+    expect(block).not.toContain("旧目标");
+    await unmount(root);
+  });
 
   it("区块顺序（窄屏单栏）：项目区 → 已排期 → 收件箱", async () => {
     await seedSectionOrderFixture();
@@ -1155,7 +1186,7 @@ describe("TodoPage", () => {
     await unmount(root);
   });
 
-  it("项目更多菜单：改名走 updateGoal，打开跳到 goals 详情页", async () => {
+  it("项目更多菜单：改名走 updateGoal，打开跳到目标页并定位这张卡", async () => {
     const now = "2026-06-28T09:00:00.000Z";
     const member = await addTask({ title: "刷墙", toInbox: true });
     await db.goals.add({
@@ -1200,7 +1231,11 @@ describe("TodoPage", () => {
         .querySelectorAll('[role="menuitem"]')[1]
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
-    await waitForCondition(() => currentPathname === "/goals/g1", "navigate to goal detail", settle);
+    await waitForCondition(
+      () => currentPathname === "/goals" && currentSearch === "?goal=g1",
+      "navigate to goal card",
+      settle,
+    );
     await unmount(root);
   });
 
@@ -3552,7 +3587,10 @@ describe("TodoPage 轨道桶分区 + 手头抓轨道接线", () => {
     expect(host.textContent).toContain("抓取轨道");
     await grabTrackToHand(track.id);
     await waitForCondition(
-      () => host.querySelector('[data-section="todo-track-bucket"]') === null || !host.textContent?.includes("抓取轨道") || host.querySelector('[data-section="todo-at-hand"]')?.textContent?.includes("抓取轨道") === true,
+      () =>
+        host.querySelector('[data-section="todo-track-bucket"]') === null ||
+        !host.textContent?.includes("抓取轨道") ||
+        host.querySelector('[data-section="todo-at-hand"]')?.textContent?.includes("抓取轨道") === true,
       "bucket excludes grabbed",
       settle,
     );
@@ -3743,7 +3781,11 @@ describe("TodoPage y3-wire 接线集成", () => {
       "bucket contains promoted track",
       settle,
     );
-    await waitForCondition(() => host.querySelector('[data-testid="task-track-chip"]') !== null, "chip appears", settle);
+    await waitForCondition(
+      () => host.querySelector('[data-testid="task-track-chip"]') !== null,
+      "chip appears",
+      settle,
+    );
     expect(host.querySelector('[data-section="todo-projects"]')?.textContent).toContain("待升格任务");
     expect(host.querySelector('[data-section="todo-track-bucket"]')?.textContent).toContain("待升格任务");
     await unmount(root);
@@ -3773,7 +3815,10 @@ describe("TodoPage y3-wire 接线集成", () => {
       updatedAt: oldDate.toISOString(),
     });
     const { host, root } = await renderPage();
-    await waitForCondition(() => host.querySelector('[data-testid="dormant-projects-toggle"]') !== null, "dormant toggle");
+    await waitForCondition(
+      () => host.querySelector('[data-testid="dormant-projects-toggle"]') !== null,
+      "dormant toggle",
+    );
     expect(host.querySelector('[data-section="todo-projects"]')?.textContent).toContain("沉睡项目 · 1");
     // 主列表展开前不应直接显示该组任务（折叠在沉睡段内）
     expect(host.querySelector('[data-testid="dormant-projects-section"]')).not.toBeNull();
@@ -3794,7 +3839,10 @@ describe("TodoPage y3-wire 接线集成", () => {
     );
     expect(host.querySelector('[data-section="todo-projects"]')?.textContent).toContain("沉睡项目");
     // 主列表展开后应可见新标题
-    await waitForCondition(() => host.querySelector('[data-testid="project-group"]') !== null, "project group back to main");
+    await waitForCondition(
+      () => host.querySelector('[data-testid="project-group"]') !== null,
+      "project group back to main",
+    );
     await click(host.querySelector('[data-testid="project-group-toggle"]') as HTMLElement);
     await waitForCondition(() => host.textContent?.includes("新鲜任务") ?? false, "fresh task visible");
     await unmount(root);
@@ -3811,7 +3859,10 @@ describe("TodoPage y3-wire 接线集成", () => {
     const blocked = await addTask({ title: "被挡任务", toInbox: true });
     await addTaskRelation({ blocker: { kind: "task", id: blocker.id }, blocked: { kind: "task", id: blocked.id } });
     const { host, root } = await renderPage();
-    await waitForCondition(() => host.querySelector('[data-testid="todo-section-waiting"]') !== null, "waiting section");
+    await waitForCondition(
+      () => host.querySelector('[data-testid="todo-section-waiting"]') !== null,
+      "waiting section",
+    );
     const details = host.querySelector('[data-testid="todo-section-waiting"] details') as HTMLDetailsElement | null;
     expect(details).not.toBeNull();
     expect(details!.open).toBe(false);
@@ -3959,7 +4010,13 @@ describe("TodoPage 项目手动沉睡", () => {
       title: "装修房子",
       kind: "project",
       status: "active",
-      members: trackId === undefined ? [{ kind: "task", id: member.id }] : [{ kind: "task", id: member.id }, { kind: "track", id: trackId }],
+      members:
+        trackId === undefined
+          ? [{ kind: "task", id: member.id }]
+          : [
+              { kind: "task", id: member.id },
+              { kind: "track", id: trackId },
+            ],
       prerequisites: [],
       createdAt: now,
       updatedAt: now,

@@ -59,6 +59,9 @@ import { setProjectDormant, useDormantProjects } from "../lib/settings/dormantPr
 import { useTodoGravitySettings } from "../lib/settings/todoGravitySetting.ts";
 import { nestTaskUnderParent, promoteTaskToHand, promoteTaskToProject } from "../lib/taskNesting.js";
 import { projectAssignBlock, projectAssignBlockMessage } from "../lib/tasks/goalMembership.js";
+import { goalNextSteps } from "../lib/tasks/goalNextSteps.js";
+import { TRACKS_HIDDEN } from "../lib/hiddenFeatures.js";
+import { countFeature } from "../lib/usage/featureUsage.js";
 import type { GravitySurfacedMap } from "../lib/tasks/gravity.js";
 import { splitInboxByGravity } from "../lib/tasks/gravity.js";
 import { currentGravityDate, msUntilNextLocalDay } from "../lib/tasks/gravityClock.js";
@@ -103,6 +106,7 @@ import {
 } from "../lib/taskTrackPromote.js";
 import { useIsWideScreen } from "../lib/useIsWideScreen.js";
 import { AtHandSection } from "./todo/AtHandSection.js";
+import { GoalNextStepsBlock } from "./todo/GoalNextStepsBlock.js";
 import { CollapsibleSection } from "./todo/CollapsibleSection.js";
 import { DayGroupedList } from "./todo/DayGroupedList.js";
 import { GravityReviewSection } from "./todo/GravityReviewSection.js";
@@ -1239,24 +1243,28 @@ export function TodoPage() {
       onExitProject={exitProject}
       onCreateTask={createTaskInsideProject}
       onRenameGoal={renameProject}
-      onOpenGoal={(goalId) => navigate(`/goals/${goalId}`)}
+      onOpenGoal={(goalId) => navigate(`/goals?goal=${encodeURIComponent(goalId)}`)}
       dropBlocked={dragDropBlocked}
       trackChipFor={trackChipFor}
       indentTargetId={indentTargetId}
       revealChildren={revealChildren}
       gravitySettings={gravitySettings}
-      onPromoteToTrack={async (task) => {
-        if (promotingTaskIdsRef.current.has(task.id)) return;
-        promotingTaskIdsRef.current.add(task.id);
-        try {
-          await promoteTaskToTrack(task);
-          showActionToast({ message: "已升格，轨道在桶里" });
-        } catch (e) {
-          showActionToast({ message: e instanceof Error ? e.message : String(e) });
-        } finally {
-          promotingTaskIdsRef.current.delete(task.id);
-        }
-      }}
+      onPromoteToTrack={
+        TRACKS_HIDDEN
+          ? undefined
+          : async (task) => {
+              if (promotingTaskIdsRef.current.has(task.id)) return;
+              promotingTaskIdsRef.current.add(task.id);
+              try {
+                await promoteTaskToTrack(task);
+                showActionToast({ message: "已升格，轨道在桶里" });
+              } catch (e) {
+                showActionToast({ message: e instanceof Error ? e.message : String(e) });
+              } finally {
+                promotingTaskIdsRef.current.delete(task.id);
+              }
+            }
+      }
       projectTrackRows={(goalId) => {
         const ids = (tracksByGoal.get(goalId) ?? []).filter((id) => activeTrackIdSet.has(id));
         return ids.length === 0 ? null : (
@@ -1278,6 +1286,17 @@ export function TodoPage() {
     />
   );
 
+  // 推力放在每天会打开的这页（workbench-slim 阶段4）：用全量 buckets.projects，不随筛选裁剪。
+  const goalNextStepsBlock = (
+    <GoalNextStepsBlock
+      steps={goalNextSteps(buckets.projects, projectGoals ?? [], gravityNow)}
+      onOpenTask={(task) => {
+        countFeature("todo.goalNextStep");
+        openDetail(task);
+      }}
+      onOpenGoal={(goalId) => navigate(`/goals?goal=${encodeURIComponent(goalId)}`)}
+    />
+  );
   const atHandBlock = (
     <AtHandSection
       atHand={displayAtHand}
@@ -1662,6 +1681,7 @@ export function TodoPage() {
               className="items-start gap-y-4"
               left={
                 <>
+                  {dimWhenSelecting(goalNextStepsBlock)}
                   {dimWhenSelecting(atHandBlock)}
                   {dimWhenSelecting(todayBlock)}
                   {dimWhenSelecting(waitingBlock)}
@@ -1673,7 +1693,7 @@ export function TodoPage() {
                 // 轨道桶打头，与左栏打头的手头区两两相对：左边是在进行的单条任务，右边是在进行的多步骤轨道。
                 // 已排期与收件箱都是「不是现在」的两摞，一起沉到栏底。顺序由 TodoPage.test.tsx「区块顺序」锁住。
                 <>
-                  {dimWhenSelecting(trackBucketBlock)}
+                  {!TRACKS_HIDDEN && dimWhenSelecting(trackBucketBlock)}
                   {dimWhenSelecting(projectsBlock)}
                   {dimWhenSelecting(scheduledBlock)}
                   {inboxBlock}
@@ -1682,13 +1702,14 @@ export function TodoPage() {
             />
           ) : (
             <div className="flex flex-col gap-4">
+              {dimWhenSelecting(goalNextStepsBlock)}
               {dimWhenSelecting(atHandBlock)}
               {dimWhenSelecting(todayBlock)}
               {dimWhenSelecting(waitingBlock)}
               {gravityReviewBlock}
               {dimWhenSelecting(completedBlock)}
               {/* 与宽屏右栏同一份顺序：单栏下不为窄屏另立一套心智模型。 */}
-              {dimWhenSelecting(trackBucketBlock)}
+              {!TRACKS_HIDDEN && dimWhenSelecting(trackBucketBlock)}
               {dimWhenSelecting(projectsBlock)}
               {dimWhenSelecting(scheduledBlock)}
               {inboxBlock}
@@ -1705,7 +1726,9 @@ export function TodoPage() {
               className="pointer-events-none fixed inset-x-0 z-[var(--z-backdrop)] px-4 [bottom:var(--bottom-offset)]"
               // 兜底类 [bottom:var(--bottom-offset)]：env() 未定义环境（Firefox 桌面 / 旧 WebView）里 calc
               // 整条失效、内联 bottom 被丢弃，由它还原批次前的纯数值位置（px + 8）。
-              style={{ "--bottom-offset": `${px + 8}px`, bottom: `calc(${px + 8}px + var(--safe-bottom))` } as CSSProperties}
+              style={
+                { "--bottom-offset": `${px + 8}px`, bottom: `calc(${px + 8}px + var(--safe-bottom))` } as CSSProperties
+              }
             >
               <div className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
                 {/* 撤销槽在上：两条同时在时它更靠近视线，且它有时限、另一条没有。

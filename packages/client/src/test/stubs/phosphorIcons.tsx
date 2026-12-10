@@ -80,7 +80,6 @@ export const SignOut = glyph("SignOut");
 export const Signpost = glyph("Signpost");
 export const Sparkle = glyph("Sparkle");
 export const SquaresFour = glyph("SquaresFour");
-export const Steps = glyph("Steps");
 export const Sun = glyph("Sun");
 export const Tag = glyph("Tag");
 export const Target = glyph("Target");

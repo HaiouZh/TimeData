@@ -11,6 +11,7 @@ const DiaryReviewPage = lazy(
 );
 const StyleguidePage = lazy(trackLazyLoad("StyleguidePage", () => import("../../pages/dev/StyleguidePage.tsx")));
 const EntryPage = lazy(trackLazyLoad("EntryPage", () => import("../../pages/EntryPage.tsx")));
+const GoalBoardPage = lazy(trackLazyLoad("GoalBoardPage", () => import("../../pages/goals/GoalBoardPage.tsx")));
 const GoalDetailPage = lazy(trackLazyLoad("GoalDetailPage", () => import("../../pages/goals/GoalDetailPage.tsx")));
 const GoalsPage = lazy(trackLazyLoad("GoalsPage", () => import("../../pages/goals/GoalsPage.tsx")));
 const OverviewPage = lazy(trackLazyLoad("OverviewPage", () => import("../../pages/overview/OverviewPage.tsx")));
@@ -90,7 +91,9 @@ export function AppRoutes({ location }: { location?: Location } = {}) {
         <Route path="/tracks" element={<TracksListPage />} />
         <Route path="/tracks/:id" element={<TrackDetailPage />} />
       </Route>
-      <Route path="/goals" element={<OverviewPage />} />
+      {/* workbench-slim 阶段4：/goals 换成目标列表页；原全貌天空挪到 /overview，与轨道、星图一起藏（无入口，满一个月按计数决定去留）。 */}
+      <Route path="/goals" element={<GoalBoardPage />} />
+      <Route path="/overview" element={<OverviewPage />} />
       <Route path="/goals/manage" element={<GoalsPage />} />
       <Route path="/goals/:id" element={<GoalDetailPage />} />
       <Route path="/entries/new" element={<EntryPage />} />

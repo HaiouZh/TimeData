@@ -21,6 +21,9 @@ import { db, resetDb } from "../../test/dbReset.js";
 import { renderDom, unmount } from "../../test/domHarness.js";
 import { isSwipeDownClose, TaskDetailSheet } from "./TaskDetailSheet.js";
 
+// 藏起来的轨道入口（workbench-slim 阶段5，见 lib/hiddenFeatures.ts）代码还留着，本文件照旧测它：开关 mock 成放回。
+vi.mock("../../lib/hiddenFeatures.js", () => ({ TRACKS_HIDDEN: false }));
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeEach(async () => {

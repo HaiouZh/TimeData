@@ -156,7 +156,8 @@ describe("页面计数：每次打开应用每页最多 1 次", () => {
 
   it("路径按路由模式归到登记键：带参数的按模式，静态段优先于参数段", () => {
     expect(featureKeyForPath("/")).toBe("page.timeline");
-    expect(featureKeyForPath("/goals")).toBe("page.overview");
+    expect(featureKeyForPath("/goals")).toBe("page.goals");
+    expect(featureKeyForPath("/overview")).toBe("page.overview");
     expect(featureKeyForPath("/goals/manage")).toBe("page.goalsManage");
     expect(featureKeyForPath("/goals/abc123")).toBe("page.goalDetail");
     expect(featureKeyForPath("/entries/e1/edit")).toBe("page.entryEdit");

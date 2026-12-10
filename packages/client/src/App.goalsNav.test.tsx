@@ -10,6 +10,7 @@ vi.mock("./hooks/useAppResumeRefresh.ts", () => ({ useAppResumeRefresh: () => {}
 vi.mock("./components/AppUpdatePrompt.tsx", () => ({ default: () => null }));
 vi.mock("./components/AndroidBackButtonHandler.tsx", () => ({ default: () => null }));
 vi.mock("./pages/TimelinePage.tsx", () => ({ default: () => createElement("div", null, "时间轴占位") }));
+vi.mock("./pages/goals/GoalBoardPage.tsx", () => ({ default: () => createElement("div", null, "目标页占位") }));
 vi.mock("./pages/goals/GoalsListPage.tsx", () => ({ default: () => createElement("div", null, "目标列表占位") }));
 vi.mock("./pages/goals/GoalDetailPage.tsx", () => ({ default: () => createElement("div", null, "目标详情占位") }));
 vi.mock("./pages/goals/GoalsPage.tsx", () => ({ default: () => createElement("div", null, "目标管理占位") }));
@@ -49,9 +50,9 @@ beforeEach(() => {
 });
 
 describe("AppShell goals nav", () => {
-  it("shows a pure-icon 全貌 tab linking to /goals", async () => {
+  it("shows a pure-icon 目标 tab linking to /goals", async () => {
     const { host, root } = await render("/");
-    const link = host.querySelector('nav a[href="/goals"][aria-label="全貌"]');
+    const link = host.querySelector('nav a[href="/goals"][aria-label="目标"]');
     expect(link).not.toBeNull();
     expect(link?.textContent?.trim()).toBe("");
     await unmount(root);
@@ -64,11 +65,17 @@ describe("AppShell goals nav", () => {
     await unmount(root);
   });
 
-  it("/goals 渲染全貌，底栏还在", async () => {
+  it("/goals 渲染目标页，底栏还在", async () => {
     const { host, root } = await render("/goals");
-    expect(host.textContent).toContain("全貌占位");
-    expect(host.textContent).not.toContain("目标管理占位");
+    expect(host.textContent).toContain("目标页占位");
+    expect(host.textContent).not.toContain("全貌占位");
     expect(host.querySelector("nav")).not.toBeNull();
+    await unmount(root);
+  });
+
+  it("全貌天空藏起后深链 /overview 仍能打开（workbench-slim 阶段5：藏入口不删路由）", async () => {
+    const { host, root } = await render("/overview");
+    expect(host.textContent).toContain("全貌占位");
     await unmount(root);
   });
 

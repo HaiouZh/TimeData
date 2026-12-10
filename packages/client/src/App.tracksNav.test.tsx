@@ -47,11 +47,9 @@ beforeEach(() => {
 });
 
 describe("AppShell tracks nav", () => {
-  it("shows a pure-icon 轨道 tab linking to /tracks", async () => {
+  it("轨道藏起来了（workbench-slim 阶段5）：底栏没有轨道入口", async () => {
     const { host, root } = await render("/");
-    const link = host.querySelector('nav a[href="/tracks"][aria-label="轨道"]');
-    expect(link).not.toBeNull();
-    expect(link?.textContent?.trim()).toBe("");
+    expect(host.querySelector('nav a[href="/tracks"]')).toBeNull();
     await unmount(root);
   });
 
